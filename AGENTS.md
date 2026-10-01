@@ -17,6 +17,7 @@
 三个仓库都是完整 clone（非 shallow），`git log` / `git blame` 可用。
 
 - `./RULES.md` — 插件开发通用规则（**必读**）：动手前先读完。
+- `./NEW_INIT.md` — 新开插件仓库的初始化清单（复制哪些工作流与脚本、补哪些依赖），新开项目时照做。
 - `./siyuan` — `siyuan-note/siyuan`（`dev` 分支），思源本体源码。查「思源实际怎么实现」来这儿：
     - `docs/` — 官方项目文档，中英双语，`README.zh-CN.md` 是索引；插件相关重点看
       `API.zh-CN.md`、`API-CONTRACTS.zh-CN.md`、`PLUGIN-PUBLISH.zh-CN.md`
@@ -34,6 +35,12 @@
   `kernel.d.ts`、`types/{api,block,layout,mobile,util}`。查 API 签名看这里；构建里必须 external 的
   `siyuan` 指的就是它
 
+## 新插件仓库初始化
+
+新开插件仓库时，必须读完 [NEW_INIT.md](./NEW_INIT.md) 并照着做：本目录的 `workflows/*.yml` 复制到
+插件仓库的 `.github/workflows/`，`scripts/*.mjs` 复制到插件仓库的 `scripts/`。
+复制清单、依赖与执行顺序都在那个文件里，本文件不重复。
+
 ## 更新参考资料
 
 新机器上 clone 本仓库后跑一次 `RunMe.ps1`：缺失的参考仓库按 `git clone -b <分支> --tags` 拉下来，
@@ -45,6 +52,6 @@
 
 ## 约束
 
-- 本仓库只跟踪规则与脚本（`AGENTS.md`、`CLAUDE.md`、`RULES.md`、`README.md`、`RunMe.ps1`）；
-  三个参考仓库全部 gitignore，不纳入版本管理、不上传。
+- 本仓库只跟踪规则与可复用资产（`AGENTS.md`、`CLAUDE.md`、`RULES.md`、`NEW_INIT.md`、`README.md`、
+  `RunMe.ps1`、`workflows/`、`scripts/`）；三个参考仓库全部 gitignore，不纳入版本管理、不上传。
 - 不得在其他项目的 README、AGENTS.md、CLAUDE.md 等任何文档中引用或提及本目录及其内容。
