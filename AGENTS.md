@@ -36,11 +36,15 @@
 
 ## 更新参考资料
 
-首次使用、或需要同步上游时运行一次 `RunMe.ps1`：带 tag 更新 `siyuan`（dev 分支）、
-`plugin-sample`、`petal`（main 分支）。成功时每个仓库只输出一行 `<仓库> Complete`，
-失败时输出 `<仓库> Failed` 并附上 git 原始输出，整体以非零码退出。
+新机器上 clone 本仓库后跑一次 `RunMe.ps1`：缺失的参考仓库按 `git clone -b <分支> --tags` 拉下来，
+已有的带 tag `git pull` 更新，所以重复运行安全。`siyuan` 跟踪 `dev`，`plugin-sample`、`petal` 跟踪
+`main`。默认走 SSH，失败自动回退 HTTPS，也可 `-Protocol https` 强制走 HTTPS。
+
+成功时每个仓库只输出一行 `<仓库> Complete`，失败时输出 `<仓库> Failed` 并附上 git 原始输出，
+整体以非零码退出。
 
 ## 约束
 
-- 本目录及其子目录仅供本地开发参考使用，不纳入版本管理。
+- 本仓库只跟踪规则与脚本（`AGENTS.md`、`CLAUDE.md`、`RULES.md`、`README.md`、`RunMe.ps1`）；
+  三个参考仓库全部 gitignore，不纳入版本管理、不上传。
 - 不得在其他项目的 README、AGENTS.md、CLAUDE.md 等任何文档中引用或提及本目录及其内容。
