@@ -35,6 +35,7 @@ foreach ($repo in $repos) {
     if ($Protocol -eq "https") { $urls = @($urls[1]) }
 
     $raw = @()
+    $logs = @()
     $ok = $false
 
     foreach ($url in $urls) {
@@ -44,21 +45,23 @@ foreach ($repo in $repos) {
         if (-not (Test-Path (Join-Path $path ".git"))) {
             $r = Invoke-Git -Arguments @("clone", "-b", $repo.Branch, "--tags", $url, $path)
             $raw += $r.Lines
-            if ($r.Code -ne 0) { $ok = $false; continue }
+            $ok = $r.Code -eq 0
         }
 
         if ($ok -and $repo.Checkout) {
             $r = Invoke-Git -Arguments @("-C", $path, "checkout", $repo.Branch)
             $raw += $r.Lines
-            if ($r.Code -ne 0) { $ok = $false; continue }
+            $ok = $r.Code -eq 0
         }
 
         if ($ok) {
             # 直接用 URL 拉取：不依赖 origin 的协议配置，SSH 失败时才能切到 HTTPS
             $r = Invoke-Git -Arguments @("-C", $path, "pull", "--tags", $url, $repo.Branch)
             $raw += $r.Lines
-            if ($r.Code -ne 0) { $ok = $false }
+            $ok = $r.Code -eq 0
         }
+
+        $logs += $raw
 
         if ($ok) { break }
     }
@@ -68,7 +71,8 @@ foreach ($repo in $repos) {
     } else {
         $failed = $true
         Write-Output "$name Failed"
-        if ($raw.Count -gt 0) { $raw | ForEach-Object { Write-Output $_ } }
+        # 每次尝试的原始输出都打印，避免 HTTPS 回退的报错盖掉真正可修的 SSH 报错
+        $logs | ForEach-Object { Write-Output $_ }
     }
 }
 
