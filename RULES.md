@@ -59,6 +59,14 @@
 - 新设置通过 `mergeSettings()` 校验，缺失或非法值回退默认值；merge 时清除废弃字段，不再将其写入请求体。
 - 禁用、启用或重载插件不会重载页面。每次注入 CSS 都重写内容；`MutationObserver` 写入前 `disconnect()`；自注册的监听器、命令和停靠栏配对清理，卸载逻辑必须幂等。
 - 新功能默认关闭；用户未指定时选择“关闭”或“跟随思源设置”。
+- 移动端 App 里窗口/抽屉闪烁只来自两类插件侧行为：入场帧动渲染树或图层，以及入场期间程序性聚焦输入框。两者都必须杜绝：
+  - 不得用 `visibility`、`display: none` 或延迟挂载来隐藏弹窗和抽屉，即“先藏、首帧之后再显示”。渲染树一进一出会销毁并重建合成层，App 的 WebView 在重建那一帧只能提交“层不存在”时的旧纹理；真机逐帧实测每次打开必插 1 帧（约 33 ms）整屏旧画面，关闭不会。
+  - 隐藏一律用 `transform: translateY(100%)` 之类移出视口，并给面板常驻 `will-change: transform`（或 `translateZ(0)`）预热图层；确需 `opacity: 0` 时，复位放到首帧之后。
+  - 不要用 `void element.offsetHeight` 强制回流驱动过渡，要分帧就用连续两帧 `requestAnimationFrame`。不要照抄宿主 `app/src/mobile/util/bindBottomSheetDialog.ts` 里 `visibility` 加两次 `offsetHeight` 的写法。
+  - 抽屉用 `translateY(100%)` 已移出视口，且 `minAppVersion` ≥ `3.8.4` 时 `.mobile-bottom-sheet-dialog .b3-dialog__scrim` 为 `background-color: transparent`（`app/src/assets/scss/main/_mobile.scss`）：不必再藏一层，也不必做遮罩淡入。
+  - 宿主自带的 `scale`/`opacity` 入场过渡本身不闪，不要为此关动画或接管过渡；确需一次性绕过时用 `Dialog({disableAnimation: true})`，再自行按 `requestAnimationFrame` 做入场。
+  - 移动端设置面板打开期间不得程序性聚焦 `input`/`textarea`：`plugin/Setting.ts` 结尾会对首个 `input, textarea` 补一次 `focus()`，`dialog/index.ts` 的 `bindInput()` 也先 focus，而 `mobile/index.ts` 重写的 `HTMLElement.prototype.focus` 不判 `isConnected` 就调 `JSAndroid.showKeyboard()`，键盘触发的 `adjustResize` 会改 WebView 高度、导致整页重排。用 `readonly` 抑制、临时接管 `prototype.focus`，或自建 `Dialog`；给控件包一层 `div` 躲不过 `Setting.ts` 那次 `querySelector`。
+  - 这类问题只在 App 内出现：web 端没有原生桥接，合成器也不提交旧纹理，`npm run check` 和浏览器验证都不能证明不闪，必须由维护者在移动端 App 上复测。
 
 ## 六、文档
 
