@@ -14,4 +14,4 @@ pwsh -File RunMe.ps1
 `RunMe.ps1` 是幂等的：`siyuan`（`dev` 分支）、`plugin-sample`、`petal`（`main` 分支）缺则 clone、
 有则带 tag 更新；默认走 SSH，失败自动回退 HTTPS，也可 `-Protocol https` 强制走 HTTPS。
 
-开发规则见 [RULES.md](./RULES.md)，**动手写插件前必读**。
+开发规则见 [RULES.md](./RULES.md)，**动手写插件前必读**；涉及移动端浮层时同时阅读 [MOBILE_FLICKER.md](./MOBILE_FLICKER.md)。

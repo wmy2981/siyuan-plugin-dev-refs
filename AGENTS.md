@@ -8,6 +8,8 @@
 
 - `RULES.md` 是所有插件项目都必须遵守的通用规则：分支模型、测试边界、仓库结构与构建产物、
   代码风格、文档、manifest 契约、CI/CD、发布流程。它的优先级高于任何既有习惯做法。
+- 新建或修改移动端窗口、抽屉、菜单和设置面板时，还必须完整读一遍
+  [MOBILE_FLICKER.md](./MOBILE_FLICKER.md)，按清单实现图层预热、禁止自动聚焦和入场约束。
 - 本文件只管这个参考目录里有什么、怎么更新；「某个插件项目具体怎么实现」看各插件仓库自己的
   `CLAUDE.md`。
 - 未读 `RULES.md` 就动手写代码，视为流程违规。
@@ -17,6 +19,7 @@
 三个仓库都是完整 clone（非 shallow），`git log` / `git blame` 可用。
 
 - `./RULES.md` — 插件开发通用规则（**必读**）：动手前先读完。
+- `./MOBILE_FLICKER.md` — 移动端窗口、抽屉、菜单和设置面板的闪烁与自动弹键盘规则，涉及这些 UI 时必读。
 - `./NEW_INIT.md` — 新开插件仓库的初始化清单（复制哪些工作流与脚本、补哪些依赖），新开项目时照做。
 - `./siyuan` — `siyuan-note/siyuan`（`dev` 分支），思源本体源码。查「思源实际怎么实现」来这儿：
     - `docs/` — 官方项目文档，中英双语，`README.zh-CN.md` 是索引；插件相关重点看
@@ -52,6 +55,6 @@
 
 ## 约束
 
-- 本仓库只跟踪规则与可复用资产（`AGENTS.md`、`CLAUDE.md`、`RULES.md`、`NEW_INIT.md`、`README.md`、
-  `RunMe.ps1`、`workflows/`、`scripts/`）；三个参考仓库全部 gitignore，不纳入版本管理、不上传。
+- 本仓库只跟踪规则与可复用资产（`AGENTS.md`、`CLAUDE.md`、`RULES.md`、`MOBILE_FLICKER.md`、`NEW_INIT.md`、
+  `README.md`、`RunMe.ps1`、`workflows/`、`scripts/`）；三个参考仓库全部 gitignore，不纳入版本管理、不上传。
 - 不得在其他项目的 README、AGENTS.md、CLAUDE.md 等任何文档中引用或提及本目录及其内容。
