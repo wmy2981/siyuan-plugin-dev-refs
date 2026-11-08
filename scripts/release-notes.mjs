@@ -98,6 +98,7 @@ const cell = (value) => String(value).replace(/\|/g, "\\|").replace(/\r?\n/g, " 
 
 const pluginTable = () => {
     const plugin = JSON.parse(show("plugin.json"));
+    const pkg = JSON.parse(show("package.json"));
     // 字段原样取，不做中英合并：数组按逗号拼接，语言对象取 default
     const value = (field) => {
         if (Array.isArray(field)) {
@@ -122,6 +123,7 @@ const pluginTable = () => {
         ["Min SiYuan version / 最低思源版本", plugin.minAppVersion],
         ["Author / 作者", plugin.author && `[@${plugin.author}](https://github.com/${plugin.author})`],
         ["Repository / 仓库", plugin.url && `[${repository()}](${plugin.url})`],
+        ["License / 许可证", pkg.license],
         ["Description / 简介", description(plugin.description)],
         ["Backends / 后端", plugin.backends],
         ["Frontends / 前端", plugin.frontends],
