@@ -109,8 +109,8 @@ const pluginTable = () => {
         }
         return String(field ?? "");
     };
-    // 简介把中文接在英文后面，中间留一个空格
-    const description = (field) => {
+    // 显示名与简介都是语种表，把中文接在英文后面，中间留一个空格
+    const bilingual = (field) => {
         if (typeof field === "string") {
             return field;
         }
@@ -118,13 +118,13 @@ const pluginTable = () => {
     };
     const rows = [
         ["Name / 名称", plugin.name],
-        ["Display name / 显示名", plugin.displayName],
+        ["Display name / 显示名", bilingual(plugin.displayName)],
         ["Version / 版本", plugin.version],
         ["Min SiYuan version / 最低思源版本", plugin.minAppVersion],
         ["Author / 作者", plugin.author && `[@${plugin.author}](https://github.com/${plugin.author})`],
         ["Repository / 仓库", plugin.url && `[${repository()}](${plugin.url})`],
         ["License / 许可证", pkg.license],
-        ["Description / 简介", description(plugin.description)],
+        ["Description / 简介", bilingual(plugin.description)],
         ["Backends / 后端", plugin.backends],
         ["Frontends / 前端", plugin.frontends],
         ["Settings window / 独立设置窗口", plugin.settingsWindow],
