@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   release:
+    # 手动触发可以选任意分支，这里再拦一道：非 main 一律不发布
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -25,7 +27,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Check version consistency
@@ -46,6 +48,13 @@ jobs:
       - name: Build
         id: build
         run: npm run build
+
+      # 发布前自己再验一遍，不能指望另一条 CI workflow 已经把过关
+      - name: Unit tests
+        run: npm test
+
+      - name: Verify package contents
+        run: npm run verify:package
 
       - name: Compare with the latest tag
         id: compare
@@ -71,17 +80,14 @@ jobs:
           fi
           echo "release=true" >> "$GITHUB_OUTPUT"
 
-      - name: Tag the current commit
-        if: steps.compare.outputs.release == 'true'
-        run: |
-          set -euo pipefail
-          git tag "v${{ steps.version.outputs.version }}"
-          git push origin "v${{ steps.version.outputs.version }}"
-
       - name: Generate release notes
         if: steps.compare.outputs.release == 'true'
+        env:
+          # 首次发行要看仓库有没有发行版，生成说明时就要读 GitHub
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/release-notes.mjs "${{ steps.compare.outputs.previous-tag }}" > RELEASE_NOTES.md
 
+      # 由 gh 在创建 Release 时一并打 tag：上一步中途失败不会留下没有 Release 的 tag
       - name: Create release
         if: steps.compare.outputs.release == 'true'
         env:
@@ -89,6 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "v${{ steps.version.outputs.version }}" package.zip \
+            --target "${{ github.sha }}" \
             --title "v${{ steps.version.outputs.version }}" \
             --notes-file RELEASE_NOTES.md
 
