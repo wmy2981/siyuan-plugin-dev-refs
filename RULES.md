@@ -74,8 +74,8 @@
 ## 六、文档
 
 - `README.md` 与 `README.zh-CN.md`（及 `plugin.json.readme` 声明的其余语种）内容对等、互相链接并附 MIT 许可证链接。设置、限制、快捷键及用户可见行为变化时，在同一改动中同步更新。
-- 预览图使用远程地址：`https://gcore.jsdelivr.net/gh/wmy2981/<repo>@<分支>/assets/preview.png`；开发阶段分支为 `dev`。
-- `assets/preview.html` 还原插件实际界面和思源 UI（推荐直接放与组件一致的 DOM 配合注入模式渲染）；`assets/icon.svg` 按插件功能与主题色绘制，保持现代、简约。
+- 预览图使用远程地址：`https://gcore.jsdelivr.net/gh/wmy2981/<repo>@<分支>/assets/preview.png`；开发阶段分支为 `dev`，合入 `main` 发布前切换为 `@main`。
+- `assets/preview.html` 还原插件实际界面和思源 UI（推荐直接放与组件一致的 DOM 配合注入模式渲染）；`assets/icon.svg` 按插件功能与主题色绘制，保持现代、简约，背景采用满版直角，禁止自带圆角和透明外边距（由思源集市统一裁切）。
 
 ## 七、manifest 契约
 

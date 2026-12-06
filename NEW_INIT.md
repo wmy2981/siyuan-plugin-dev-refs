@@ -93,7 +93,7 @@ pnpm add -D vite@latest typescript@latest siyuan@latest @types/node@latest fflat
 2. 实现最小可运行入口：导出插件类，正确实现生命周期，提供英文和简体中文 i18n，并封装带插件前缀的集中日志模块。只实现用户要求的初始功能，不为“完整骨架”增加无关设置或示例命令。
 3. 双语 README 保持内容对等，说明功能、设置、限制和手动验证方式，并互相链接、链接 MIT `LICENSE`。预览图使用 RULES 六的远程地址。
 4. `AGENTS.md` 记录本项目的实际命令、模块划分、manifest 特殊约束和已知限制，不复制 RULES，也不引用本参考仓库。
-5. 绘制 `assets/icon.svg` 和固定为 1024×768 的 `assets/preview.html`（推荐包含 `<!--PREVIEW_STYLES-->` 占位符，使用与组件一致的 DOM 配合注入模式渲染真机样式），运行 `pnpm run render:icon` 与 `pnpm run render:preview` 生成 PNG。预览图必须基于插件实际界面，不放虚构功能。
+5. 绘制 `assets/icon.svg`（背景采用满版直角，禁止自带圆角和透明外边距）和固定为 1024×768 的 `assets/preview.html`（推荐在 `<head>` 放 `<!--PREVIEW_STYLES-->` 占位符，使用思源原生图标时在 `<body>` 引入 `<script src="icon.js"></script>`，以与组件一致的 DOM 配合注入模式渲染真机样式），运行 `pnpm run render:icon` 与 `pnpm run render:preview` 生成 PNG。预览图必须基于插件实际界面，不放虚构功能。
 
 ## 五、交付前验收
 
