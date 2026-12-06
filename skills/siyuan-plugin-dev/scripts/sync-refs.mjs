@@ -3,16 +3,17 @@
 //
 // 用法：
 //   node scripts/sync-refs.mjs --locate [--dir <目录>]
-//       只读探测本机已有的上游参考目录，按优先级检查：
-//       1. --dir 参数
-//       2. 环境变量 SIYUAN_PLUGIN_DEV_REFS
-//       3. 当前工作目录及其同级目录 ../siyuan-plugin-dev-refs
-//       4. 默认用户缓存目录 ~/.cache/siyuan-plugin-dev-refs
+//       只读探测本机已有的上游参考目录：
+//       - 显式传入 --dir 时仅检查该目录；
+//       - 否则按优先级检查：SIYUAN_PLUGIN_DEV_REFS -> ./siyuan-plugin-dev-refs ->
+//         ../siyuan-plugin-dev-refs -> ..（仅只读发现并列克隆）-> . ->
+//         ~/.cache/siyuan-plugin-dev-refs
 //
 //   node scripts/sync-refs.mjs [--dir <目录>] [--protocol ssh|https] [--shallow] [--repos a,b]
-//       将缺失的上游仓库 clone 到目标目录（默认优先复用已探测到的目录，否则写入
-//       ~/.cache/siyuan-plugin-dev-refs），已存在的带 tag 拉取更新；默认先试 SSH，
-//       失败自动回退 HTTPS。仅在用户同意后执行同步。
+//       将缺失的上游仓库 clone 到目标目录，已存在的以 --ff-only 拉取更新；默认先试 SSH，
+//       网络/远程失败自动回退 HTTPS。同步目标只落在显式 --dir、SIYUAN_PLUGIN_DEV_REFS、
+//       包含 RunMe.ps1/RunMe.sh 的参考仓库目录或 ~/.cache/siyuan-plugin-dev-refs，
+//       绝不写入通用父目录（..）。仅在用户同意后执行同步。
 import {execFileSync} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -25,6 +26,8 @@ const ALL_REPOS = [
 ];
 
 const DEFAULT_CACHE_DIR = path.join(os.homedir(), ".cache", "siyuan-plugin-dev-refs");
+const GIT_MAX_BUFFER = 16 * 1024 * 1024;
+const LOCAL_PULL_ERROR = /(?:not possible to fast-forward|would be overwritten by (?:merge|checkout)|local changes|cannot pull with rebase|unmerged files|merge_head exists)/i;
 
 function printUsage() {
     console.log([
@@ -34,12 +37,29 @@ function printUsage() {
         "",
         "选项：",
         "  --locate                 只读探测本机已有的上游参考仓库目录并输出 JSON",
-        "  --dir <目录>             显式指定参考仓库根目录",
+        "  --dir <目录>             显式指定参考仓库根目录（--locate 时仅检查该目录）",
         "  --protocol <ssh|https>   拉取协议（默认 ssh，失败自动回退 https）",
         "  --shallow                仅克隆最新一层提交（--depth 1），节省时间与空间",
         "  --repos <列表>           仅同步指定仓库，逗号分隔（可选：siyuan,plugin-sample,petal）",
         "  -h, --help               显示帮助",
     ].join("\n"));
+}
+
+function readOptionValue(argv, index, flag, inlineValue) {
+    if (inlineValue !== undefined) {
+        const value = inlineValue.trim();
+        if (!value) {
+            console.error(`${flag} 不能为空`);
+            process.exit(2);
+        }
+        return {value, nextIndex: index};
+    }
+    const next = argv[index + 1];
+    if (!next || next.startsWith("-")) {
+        console.error(`${flag} 缺少参数值`);
+        process.exit(2);
+    }
+    return {value: next.trim(), nextIndex: index + 1};
 }
 
 function parseArgs(argv) {
@@ -59,18 +79,22 @@ function parseArgs(argv) {
             opts.locate = true;
         } else if (arg === "--shallow") {
             opts.shallow = true;
-        } else if (arg === "--dir" && argv[i + 1]) {
-            opts.dir = argv[++i];
-        } else if (arg.startsWith("--dir=")) {
-            opts.dir = arg.slice("--dir=".length);
-        } else if ((arg === "-p" || arg === "--protocol") && argv[i + 1]) {
-            opts.protocol = argv[++i];
-        } else if (arg.startsWith("--protocol=")) {
-            opts.protocol = arg.slice("--protocol=".length);
-        } else if (arg === "--repos" && argv[i + 1]) {
-            opts.repos = argv[++i].split(",").map((s) => s.trim()).filter(Boolean);
-        } else if (arg.startsWith("--repos=")) {
-            opts.repos = arg.slice("--repos=".length).split(",").map((s) => s.trim()).filter(Boolean);
+        } else if (arg === "--dir" || arg.startsWith("--dir=")) {
+            const inline = arg.startsWith("--dir=") ? arg.slice("--dir=".length) : undefined;
+            const parsed = readOptionValue(argv, i, "--dir", inline);
+            opts.dir = parsed.value;
+            i = parsed.nextIndex;
+        } else if (arg === "-p" || arg === "--protocol" || arg.startsWith("--protocol=")) {
+            const flag = arg === "-p" ? "-p" : "--protocol";
+            const inline = arg.startsWith("--protocol=") ? arg.slice("--protocol=".length) : undefined;
+            const parsed = readOptionValue(argv, i, flag, inline);
+            opts.protocol = parsed.value;
+            i = parsed.nextIndex;
+        } else if (arg === "--repos" || arg.startsWith("--repos=")) {
+            const inline = arg.startsWith("--repos=") ? arg.slice("--repos=".length) : undefined;
+            const parsed = readOptionValue(argv, i, "--repos", inline);
+            opts.repos = parsed.value.split(",").map((s) => s.trim()).filter(Boolean);
+            i = parsed.nextIndex;
         } else {
             console.error(`未知参数：${arg}`);
             process.exit(2);
@@ -94,6 +118,11 @@ function parseArgs(argv) {
     return opts;
 }
 
+function isRefRepoRoot(dir) {
+    return fs.existsSync(path.join(dir, "RunMe.ps1"))
+        && fs.existsSync(path.join(dir, "RunMe.sh"));
+}
+
 function inspectDir(dir) {
     const repos = {};
     let readyCount = 0;
@@ -114,61 +143,90 @@ function inspectDir(dir) {
     };
 }
 
-function candidateDirs(explicitDir) {
-    const raw = [];
-    if (explicitDir) {
-        raw.push(path.resolve(explicitDir));
-    }
-    if (process.env.SIYUAN_PLUGIN_DEV_REFS) {
-        raw.push(path.resolve(process.env.SIYUAN_PLUGIN_DEV_REFS));
-    }
-    const cwd = process.cwd();
-    raw.push(path.resolve(cwd, "siyuan-plugin-dev-refs"));
-    raw.push(path.resolve(cwd, "..", "siyuan-plugin-dev-refs"));
-    raw.push(path.resolve(cwd, ".."));
-    raw.push(path.resolve(cwd));
-    raw.push(path.resolve(DEFAULT_CACHE_DIR));
-
+function dedupeDirs(dirs) {
     const seen = new Set();
     const deduped = [];
-    for (const dir of raw) {
-        const key = process.platform === "win32" ? dir.toLowerCase() : dir;
+    for (const dir of dirs) {
+        const resolved = path.resolve(dir);
+        const key = process.platform === "win32" ? resolved.toLowerCase() : resolved;
         if (!seen.has(key)) {
             seen.add(key);
-            deduped.push(dir);
+            deduped.push(resolved);
         }
     }
     return deduped;
 }
 
+function locateCandidateDirs() {
+    const raw = [];
+    const envDir = process.env.SIYUAN_PLUGIN_DEV_REFS?.trim();
+    if (envDir) {
+        raw.push(envDir);
+    }
+    const cwd = process.cwd();
+    raw.push(path.join(cwd, "siyuan-plugin-dev-refs"));
+    raw.push(path.join(cwd, "..", "siyuan-plugin-dev-refs"));
+    // 仅在 --locate 只读探测中检查父目录并列克隆，不用于默认同步写入目标
+    raw.push(path.join(cwd, ".."));
+    raw.push(cwd);
+    raw.push(DEFAULT_CACHE_DIR);
+    return dedupeDirs(raw);
+}
+
 function locateBest(explicitDir) {
-    const inspections = candidateDirs(explicitDir).map((dir) => inspectDir(dir));
-    // 优先命中已有任意上游仓库克隆的目录；若都没有，检查是否已有 RunMe.ps1/RunMe.sh（即参考仓库根目录）
+    // 显式传入 --dir 时只检查该目录，不静默回退到其他路径
+    if (explicitDir) {
+        const inspected = inspectDir(path.resolve(explicitDir));
+        return {found: inspected.readyCount > 0, ...inspected, defaultCacheDir: DEFAULT_CACHE_DIR};
+    }
+
+    const inspections = locateCandidateDirs().map((dir) => inspectDir(dir));
     const bestWithRepos = inspections.find((item) => item.readyCount > 0);
     if (bestWithRepos) {
         return {found: true, ...bestWithRepos, defaultCacheDir: DEFAULT_CACHE_DIR};
     }
-    const refRepoRoot = inspections.find((item) => (
-        fs.existsSync(path.join(item.dir, "RunMe.ps1")) && fs.existsSync(path.join(item.dir, "RunMe.sh"))
-    ));
+
+    const envDir = process.env.SIYUAN_PLUGIN_DEV_REFS?.trim();
+    if (envDir) {
+        const inspected = inspectDir(path.resolve(envDir));
+        return {found: false, ...inspected, defaultCacheDir: DEFAULT_CACHE_DIR};
+    }
+
+    const refRepoRoot = inspections.find((item) => isRefRepoRoot(item.dir));
     if (refRepoRoot) {
         return {found: false, ...refRepoRoot, defaultCacheDir: DEFAULT_CACHE_DIR};
     }
-    return {
-        found: false,
-        dir: explicitDir ? path.resolve(explicitDir) : DEFAULT_CACHE_DIR,
-        exists: fs.existsSync(explicitDir ? path.resolve(explicitDir) : DEFAULT_CACHE_DIR),
-        readyCount: 0,
-        allReady: false,
-        repos: inspectDir(explicitDir ? path.resolve(explicitDir) : DEFAULT_CACHE_DIR).repos,
-        defaultCacheDir: DEFAULT_CACHE_DIR,
-    };
+
+    const fallback = inspectDir(DEFAULT_CACHE_DIR);
+    return {found: false, ...fallback, defaultCacheDir: DEFAULT_CACHE_DIR};
+}
+
+function resolveSyncRoot(explicitDir) {
+    if (explicitDir) {
+        return path.resolve(explicitDir);
+    }
+    const envDir = process.env.SIYUAN_PLUGIN_DEV_REFS?.trim();
+    if (envDir) {
+        return path.resolve(envDir);
+    }
+    const cwd = process.cwd();
+    const dedicatedCandidates = dedupeDirs([
+        cwd,
+        path.join(cwd, "siyuan-plugin-dev-refs"),
+        path.join(cwd, "..", "siyuan-plugin-dev-refs"),
+    ]);
+    const refRepo = dedicatedCandidates.find((dir) => isRefRepoRoot(dir));
+    if (refRepo) {
+        return refRepo;
+    }
+    return DEFAULT_CACHE_DIR;
 }
 
 function runGit(args) {
     try {
         const stdout = execFileSync("git", args, {
             encoding: "utf8",
+            maxBuffer: GIT_MAX_BUFFER,
             stdio: ["ignore", "pipe", "pipe"],
             env: {
                 ...process.env,
@@ -187,6 +245,11 @@ function runGit(args) {
     }
 }
 
+function isShallowRepo(repoPath) {
+    const res = runGit(["-C", repoPath, "rev-parse", "--is-shallow-repository"]);
+    return res.ok && res.output.trim() === "true";
+}
+
 const opts = parseArgs(process.argv.slice(2));
 
 if (opts.locate) {
@@ -194,9 +257,7 @@ if (opts.locate) {
     process.exit(0);
 }
 
-const targetRoot = opts.dir
-    ? path.resolve(opts.dir)
-    : locateBest("").dir;
+const targetRoot = resolveSyncRoot(opts.dir);
 fs.mkdirSync(targetRoot, {recursive: true});
 
 const selectedRepos = ALL_REPOS.filter((item) => opts.repos.includes(item.name));
@@ -210,54 +271,65 @@ for (const item of selectedRepos) {
         ? [`https://github.com/${item.repo}.git`]
         : [`git@github.com:${item.repo}.git`, `https://github.com/${item.repo}.git`];
 
+    console.log(`Syncing ${item.name}...`);
+
     const logs = [];
     let ok = false;
+    const exists = fs.existsSync(path.join(repoPath, ".git"));
 
-    for (const url of urls) {
-        ok = true;
+    if (exists) {
+        let localReady = true;
+        if (item.checkout) {
+            // checkout 属于纯本地操作，失败时直接中止，不做无意义的 SSH -> HTTPS 重试
+            const res = runGit(["-C", repoPath, "checkout", item.branch]);
+            if (res.output) {
+                logs.push(res.output);
+            }
+            localReady = res.ok;
+        }
 
-        let freshlyCloned = false;
-        if (!fs.existsSync(path.join(repoPath, ".git"))) {
+        if (localReady) {
+            const shallow = isShallowRepo(repoPath);
+            for (const url of urls) {
+                const pullArgs = ["-C", repoPath, "pull", "--ff-only"];
+                if (opts.shallow) {
+                    pullArgs.push("--depth", "1");
+                } else {
+                    if (shallow) {
+                        pullArgs.push("--unshallow");
+                    }
+                    pullArgs.push("--tags");
+                }
+                pullArgs.push(url, item.branch);
+                const res = runGit(pullArgs);
+                if (res.output) {
+                    logs.push(res.output);
+                }
+                if (res.ok) {
+                    ok = true;
+                    break;
+                }
+                // 非网络类本地冲突/不可快进错误直接中止，避免 HTTPS 重复失败
+                if (LOCAL_PULL_ERROR.test(res.output)) {
+                    break;
+                }
+            }
+        }
+    } else {
+        for (const url of urls) {
             const cloneArgs = ["clone", "-b", item.branch];
             if (opts.shallow) {
                 cloneArgs.push("--depth", "1");
-            } else {
-                cloneArgs.push("--tags");
             }
             cloneArgs.push(url, repoPath);
             const res = runGit(cloneArgs);
             if (res.output) {
                 logs.push(res.output);
             }
-            ok = res.ok;
-            freshlyCloned = res.ok;
-        }
-
-        if (ok && !freshlyCloned && item.checkout) {
-            const res = runGit(["-C", repoPath, "checkout", item.branch]);
-            if (res.output) {
-                logs.push(res.output);
+            if (res.ok) {
+                ok = true;
+                break;
             }
-            ok = res.ok;
-        }
-
-        if (ok && !freshlyCloned) {
-            const pullArgs = ["-C", repoPath, "pull"];
-            if (opts.shallow) {
-                pullArgs.push("--depth", "1");
-            } else {
-                pullArgs.push("--tags");
-            }
-            pullArgs.push(url, item.branch);
-            const res = runGit(pullArgs);
-            if (res.output) {
-                logs.push(res.output);
-            }
-            ok = res.ok;
-        }
-
-        if (ok) {
-            break;
         }
     }
 
