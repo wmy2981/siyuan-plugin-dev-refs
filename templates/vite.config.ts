@@ -99,8 +99,15 @@ function buildArtifacts(options: {production: boolean; outDir: string; banner?: 
         },
         writeBundle() {
             const i18nSource = path.join(root, "src/i18n");
+            const i18nTarget = path.join(outDir, "i18n");
+            fs.rmSync(i18nTarget, {recursive: true, force: true});
             if (fs.existsSync(i18nSource)) {
-                fs.cpSync(i18nSource, path.join(outDir, "i18n"), {recursive: true});
+                fs.cpSync(i18nSource, i18nTarget, {recursive: true});
+            }
+            const indexCss = path.join(outDir, "index.css");
+            if (!fs.existsSync(indexCss)) {
+                // 纯逻辑插件没有导入样式时补空文件，满足集市包根目录包含 index.css 的约定
+                fs.writeFileSync(indexCss, "");
             }
             const indexJs = fs.readFileSync(path.join(outDir, "index.js"), "utf8");
             assertConsoleKept(indexJs);

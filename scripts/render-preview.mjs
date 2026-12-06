@@ -1,9 +1,10 @@
 // 用 Playwright CLI 给 assets/preview.html 截图，生成集市要求的插件预览图。
 //
 // 支持两种模式：
-// 1. 注入模式（推荐）：assets/preview.html 包含 <!--PREVIEW_STYLES--> 占位符时，
+// 1. 注入模式（推荐）：assets/preview.html 在 <head> 中包含 <!--PREVIEW_STYLES--> 占位符时，
 //    自动从本机思源安装目录只读加载本体 CSS、daylight 主题与图标集（可用 SIYUAN_RESOURCES
 //    指定 resources 目录），并现场编译 src/index.scss 注入，做到与真机样式一致；
+//    若页面使用思源内置 SVG 图标，需在 <body> 中引入 <script src="icon.js"></script>；
 // 2. 静态模式：assets/preview.html 不含该占位符时，直接对静态页面截图。
 //
 // 尺寸与体积上限取自 plugin-sample/README.md 的 preview 字段说明（建议尺寸 1024*768，
