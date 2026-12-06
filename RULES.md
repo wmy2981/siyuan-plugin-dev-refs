@@ -1,6 +1,6 @@
 # 思源笔记插件开发通用规则
 
-本文件约束所有插件项目。各仓库的 `CLAUDE.md` 只记录该项目的实现、命令和限制；冲突时先指出并确认，不要静默覆盖本文件。
+本文件约束所有插件项目的硬性工程规范。各仓库的 `AGENTS.md` 只记录该项目的实现、命令和限制；冲突时先指出并确认，不要静默覆盖本文件。思源宿主 API、DOM、样式、多端适配与单元测试避坑细节见 [HOST_NOTES.md](./HOST_NOTES.md)。
 
 ## 一、Git 与分支
 
@@ -12,9 +12,10 @@
 
 ## 二、测试与数据边界
 
-- 默认只做静态验证：`typecheck`、`build`，以及项目已有的 lint/check。没有运行真实环境时，不得声称功能已通过运行验证。
-- 默认不写测试。纯函数、解析、存储或协议逻辑较复杂时，可用 `node --test` 或 Vitest 添加单元测试；测试不得依赖思源实例。若 `npm run check` 包含测试，须告知维护者。
+- 默认只做静态验证：`pnpm run typecheck`、`pnpm run build`、`pnpm run verify:package`，以及项目已有的 `lint` / `format:check` / `check`。没有运行真实环境时，不得声称功能已通过运行验证。
+- 默认不写测试。纯函数、解析、加密、存储或协议逻辑较复杂时，使用 Vitest（`pnpm test`）添加单元测试；测试不得依赖思源实例（`siyuan` npm 包仅含类型声明，通过 Vite `resolve.alias` 指向本地 mock）。若检查脚本包含测试，须告知维护者。
 - **禁止读写维护者的本机思源、工作空间、数据及浏览器会话**，包括桌面端、HTTP API、MCP、浏览器调试和 CLI。不得以“只读”“调试”或“用户已登录”为由绕过。
+  - **例外**：`scripts/render-preview.mjs` 仅以只读方式读取本机思源安装目录的静态外观资源（`resources/appearance/` 与 `resources/stage/`），不接触维护者的工作空间、数据目录或运行中实例。
 - **仅在用户明确要求 API 测试或浏览器端到端验证时**，才可用 `siyuan` CLI 启动一次性测试实例。不得启动桌面客户端，也不得连接已有实例。
 - 启动测试实例前按顺序确认：先确定本机有没有思源内核 CLI（`siyuan`），有则直接使用；没有再拉取一份临时内核（解压到临时目录，不写入系统路径、不要求维护者全局安装），然后才启动实例。
 - 测试实例必须满足：
@@ -30,43 +31,51 @@
 
 ## 三、参考资料
 
-- 插件仓库根目录的 `dev-refs/` 指向本参考仓库；官方行为以其中的 `siyuan/`、`plugin-sample/` 和 `petal/` 为准。参考仓库缺失时运行其 `RunMe.ps1` 更新。
-- `dev-refs` 必须写入插件仓库的 `.gitignore`，不得提交或上传。
-- 对外文档、代码注释和提交信息不得提及参考目录；已忽略的 `*.local.md` 和计划文档可以引用。
+- 官方行为以本参考仓库中的 `siyuan/`、`plugin-sample/` 和 `petal/` 为准，开发与初始化时直接按本参考仓库的本地实际路径查阅和复制资产，**不在插件仓库内创建符号链接**。上游参考仓库缺失或过期时运行本参考仓库的 `RunMe.ps1` 或 `RunMe.sh` 更新。
+- 对外文档、代码注释和提交信息不得提及本参考仓库；已忽略的 `*.local.md` 和计划文档可以引用。
 
 ## 四、仓库结构与构建
 
-- 使用 npm，提交 `package-lock.json`，CI 使用 `npm ci`。构建器可按项目需要选择 Vite 或 Webpack。
-- `index.js` 必须输出 CommonJS；思源会包装并 `eval`，ESM 输出会报错。`siyuan` 必须 external，由宿主注入，不得打包或 vendor。
+- 统一使用 **pnpm**、**Vite** 和 **Node 24**：
+  - 提交 `pnpm-lock.yaml`，CI/CD 使用 `pnpm install --frozen-lockfile`。
+  - `package.json` 声明 `"engines": { "node": ">=24" }` 与 `"packageManager": "pnpm@<最新具体版本>"`。
+  - 所有依赖及 GitHub Actions 尽可能使用最新版本。
+- 基于本参考仓库 `templates/vite.config.ts` 采用 **Vite 插件一体化打包**：
+  - `index.js` 必须输出 CommonJS；思源会包装并 `eval`，ESM 输出会报错。`siyuan` 必须 external（Vite 8 通过 `rolldownOptions.external: ["siyuan"]`），由宿主注入，不得打包或 vendor。
+  - 编译目标默认 `es2022`（仅需兼容老旧移动端 WebView 时再降为 `es2015`）；`index.js` 头部按需可选写入简短 SPDX 许可 banner。
+  - `dev`（`vite build --watch --mode development`）只写仓库根目录的 `index.js`、`index.css` 和 `i18n/`；验证时不要启动 watch。
+  - `build`（`vite build --mode production`）清空并写入 `dist/`，按 `plugin.json` 动态收集 `icon`、`preview`、各语言 `readme`、`LICENSE`、`plugin.json` 与 `src/i18n/`，用 `fflate` 打成扁平 `package.zip`（包内无 `dist/` 顶层目录），并在落盘后校验压缩产物保留 `console.` 调用（`assertConsoleKept`），防止压缩器静默移除日志。
+- `verify:package` 运行 `scripts/verify-package.mjs`（零依赖解析 zip 中央目录）校验必需文件、扁平布局与图片体积上限，本地交付与 CI/CD 共用。
 - `dist/`、`package.zip`、根目录 `index.js`、`index.css`、`kernel.js` 和 `i18n/` 都是构建产物，不手改、不提交。
-- `dev` 是 watch 构建，只写根目录的 `index.js`、`index.css` 和 `i18n/`；`build` 才写 `dist/` 和 `package.zip`。不要启动 watch。
-- `assets/` 保存图标、预览图等源文件；打包后 `icon.png`、`preview.png` 位于包根，`src/i18n/` 输出到 `i18n/`。`dist/` 和 zip 内采用扁平布局，源码目录不必扁平。
-- `package.zip` 至少包含 `plugin.json`、`index.js`、`index.css`、`icon.png`、`i18n/en.json`、`i18n/zh-CN.json`；可包含 `preview.png`、`README*.md`、`LICENSE`。
-- README 在仓库和包内均保留 `README.md`、`README.zh-CN.md` 原名，`plugin.json` 的 `readme` 使用相同文件名。
+- `assets/` 保存图标、预览图等源文件；打包后 `icon`、`preview` 位于包根，`src/i18n/` 输出到 `i18n/`。`dist/` 和 zip 内采用扁平布局，源码目录不必扁平。
+- `package.zip` 至少包含 `plugin.json`、`index.js`、`index.css`、`icon.png`（或 manifest 声明的图标文件）、`i18n/en.json`、`i18n/zh-CN.json`；可包含 `preview.png`、`README*.md`、`LICENSE` 及实际启用的 `kernel.js`。
+- README 在仓库和包内均保留 `README.md`、`README.zh-CN.md`（及其他语种）原名，`plugin.json` 的 `readme` 使用相同文件名。
 - `icon` 不超过 64 KiB（建议 160×160），`preview` 不超过 512 KiB（建议 1024×768）；仅支持 PNG/JPEG/WebP/AVIF，不支持 SVG，文件必须位于包根。
 - 图源与产物：
   - `scripts/render-icon.mjs`：`assets/icon.svg` → `assets/icon.png`，sharp 按 4 倍密度栅格化后缩放。
-  - `scripts/render-preview.mjs`：`assets/preview.html` → `assets/preview.png`，Playwright CLI 截图后量化；先写临时目录，失败不覆盖已有文件。
-  - 两个脚本都校验尺寸和体积，越界非零退出。修改图源后必须重新渲染并构建；缺少 PNG 时构建可能静默跳过，必须检查 zip。
+  - `scripts/render-preview.mjs`：`assets/preview.html` → `assets/preview.png`，支持双模式并推荐注入模式——`preview.html` 含 `<!--PREVIEW_STYLES-->` 时自动读取本机思源外观 CSS/图标并编译 `src/index.scss` 注入真机样式，否则直接截取静态页面；先写临时目录，失败不覆盖已有文件。
+  - 两个脚本都校验尺寸和体积，越界非零退出。修改图源后必须重新渲染、重新构建并执行 `pnpm run verify:package`。
 
 ## 五、代码与源码约定
 
-- 不擅自引入 linter/formatter；已有项目使用其 ESLint/dprint 配置，只格式化自己修改的文件。
-- TypeScript 使用 4 空格、双引号、分号和中文注释。启用 strict、`noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax`；未引用符号会导致构建失败，确需保留时显式 export。
+- 保持按需选用 linter/formatter：新项目不强制预装 ESLint 或 dprint；已有项目按其既有配置执行，只格式化自己修改的文件。
+- TypeScript 使用 4 空格、双引号、分号和中文注释。`tsconfig.json` 启用 `strict`、`noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax`，`target: "ES2022"`；未引用符号会导致构建失败，确需保留时显式 export。
 - 只使用官方插件 API、事件总线、内核 API 和思源样式。UI 的颜色、字体、圆角和间距使用 `--b3-*` 变量，不硬编码已有主题值。
 - 可复用 `b3-list-item`、`layout-tab-bar`、`item`、`config-items`、`b3-label` 等纯样式类。`.config__tab-container`、`.config__panel`、`.config__side`、`.config__tab-wrap` 等会被内核识别的结构类必须改用自有类名。
-- 禁止 `fs`、`require("electron")` 和其他 Node API，以免破坏同步或损坏云数据。
+- 禁止 `fs`、`require("electron")` 和其他 Node API，以免破坏同步或损坏云数据。跨域或第三方 HTTP 请求经内核 `/api/network/forwardProxy` 发出。
 - 持久化只使用 `plugin.loadData` / `saveData` / `removeData`（`data/storage/petal/<plugin>/`）；文件读写使用 `/api/file/*`。`saveData` 可能在落盘前 resolve 且不检查 `response.code`，写入后必须读回校验。
-- 新设置通过 `mergeSettings()` 校验，缺失或非法值回退默认值；merge 时清除废弃字段，不再将其写入请求体。
-- 禁用、启用或重载插件不会重载页面。每次注入 CSS 都重写内容；`MutationObserver` 写入前 `disconnect()`；自注册的监听器、命令和停靠栏配对清理，卸载逻辑必须幂等。
+- 卸载插件（`uninstall()`）不删除 `data/storage/petal/<plugin>/` 下的用户配置，保留重装后恢复数据的能力。
+- 敏感凭据（API Key、Secret、Token 等）不得明文落盘，须加密存储；加密能力不可用时保存直接失败，旧密文无法解密时保留密文并提示用户重填，绝不静默回退明文。
+- 新设置通过归一化/合并函数校验，缺失或非法值回退默认值；合并时清除废弃字段，不再写入请求体。
+- 日志集中封装为带插件前缀的模块（详细日志默认关闭，高频路径仅状态变化时输出），业务代码不裸调 `console.*`。
+- 禁用、启用或重载插件不会刷新页面。每次注入 `<style>` 都重写内容；`MutationObserver` 写入前 `disconnect()`；自注册的监听器、命令和停靠栏配对清理，卸载逻辑必须幂等。
 - 新功能默认关闭；用户未指定时选择“关闭”或“跟随思源设置”。
-- 开发或修改任何移动端窗口、抽屉、菜单和设置面板时，必须同时遵守 [MOBILE_FLICKER.md](./MOBILE_FLICKER.md)。图层预热和禁止自动聚焦都是默认必做项，不能等出现闪烁后再补。
 
 ## 六、文档
 
-- `README.md` 与 `README.zh-CN.md` 内容对等、互相链接并附 MIT 许可证链接。设置、限制、快捷键及用户可见行为变化时，在同一改动中同步更新。
+- `README.md` 与 `README.zh-CN.md`（及 `plugin.json.readme` 声明的其余语种）内容对等、互相链接并附 MIT 许可证链接。设置、限制、快捷键及用户可见行为变化时，在同一改动中同步更新。
 - 预览图使用远程地址：`https://gcore.jsdelivr.net/gh/wmy2981/<repo>@<分支>/assets/preview.png`；开发阶段分支为 `dev`。
-- `assets/preview.html` 还原插件实际界面和思源 UI；`assets/icon.svg` 按插件功能与主题色绘制，保持现代、简约。
+- `assets/preview.html` 还原插件实际界面和思源 UI（推荐直接放与组件一致的 DOM 配合注入模式渲染）；`assets/icon.svg` 按插件功能与主题色绘制，保持现代、简约。
 
 ## 七、manifest 契约
 
@@ -74,24 +83,25 @@
 - `plugin.json` 与 `package.json` 的 `version` 一致，发布时高于最新 `v*` tag。
 - `backends` / `frontends` 含 `"all"` 时不得再有其他值。
 - 没有 `libs` 字段，第三方依赖打入 `index.js`。不发布 `kernel.js` 时不声明 `kernels`。
-- `disabledInPublish` 默认 `true`。
+- `disabledInPublish` 默认 `true`。支持独立设置窗口时按需声明 `settingsWindow: true`。
 - `funding` 使用 `{"custom": ["https://afdian.com/a/wmy2981"]}`；不设置时删除整个字段，不能留空对象。
 - `displayName`、`description`、`readme` 均提供 `default`（英文）和 `zh-CN`；语言键使用 BCP 47。`keywords` 补充 name、author、displayName、description 未覆盖的中英文搜索词。
 - `minAppVersion` 根据实际 API 和内核源码确定。注意 `3.8.6` 高于 `3.8.6-alpha.5`，可能阻止预发布版安装。
 
 ## 八、CI / CD / 发布
 
-- 若配置 CI，在 push `main`、PR 和手动触发时运行 `npm ci`、typecheck、已有测试和 build，并校验 zip 必需文件。
-- CD 在 push `main` 时校验版本、构建并与最高 `v*` tag 比较：版本升高才打 tag、生成发行说明并创建 Release；相同则跳过 Release；更低则失败。构建成功时始终上传 `package.zip` artifact。
-- workflow 的 `node-version` 固定为 20，各文件保持一致。
+- 本参考仓库只提供可复用的 `workflows/cd.yml`；若项目自行配置 CI，应在 push `main`/`dev`、PR 和手动触发时运行 `pnpm install --frozen-lockfile`、`typecheck`、项目已有 `format:check` / `lint` / `check` / `test`、`build` 和 `verify:package`，并配置同分支 `concurrency` 取消与 `timeout-minutes`。
+- CD 在 push `main` 与手动触发（仅 `refs/heads/main`）时校验版本一致性，依次运行 `typecheck`、`build`、可选 `test`（`pnpm run --if-present test`）与 `verify:package`，再与最高 `v*` tag 比较：版本升高才生成发行说明并用 `gh release create` 原子打标发版；相同则跳过 Release；更低则失败。构建成功时始终上传 `package.zip` artifact。
+- workflow 的 `node-version` 固定为 `24`，使用最新主版本 GitHub Actions，通过 `pnpm/action-setup` 自动读取 `package.json` 中的 `packageManager`（不写死版本号）并启用 `cache: pnpm`。
 - 首次上架须获用户明确授权：fork `siyuan-note/bazaar`，在根目录 `plugins.txt` 只追加一行 `owner/repo`，每个 PR 只加一个包。后续更新无需 PR，集市索引通常 1–3 小时更新。
 - 已上架但未出现时，检查 `stage-fail` issue 或 bazaar Stage workflow 日志，先核对 manifest 版本是否升高。
 
-## 查询入口
+## 九、查询入口
 
 未列出的字段枚举和行为不要猜测：
 
+- 宿主 API / DOM / 样式 / 多端 / 单元测试避坑：[HOST_NOTES.md](./HOST_NOTES.md)
 - manifest 字段：`plugin-sample/README.zh-CN.md`
 - API 类型：`petal/`
 - 插件生命周期、块渲染、发布实现：`siyuan/app/src/plugin/`、`siyuan/kernel/` 和 `siyuan/docs/`
-- 单项目命令、模块和限制：该仓库的 `CLAUDE.md`
+- 单项目命令、模块和限制：该仓库的 `AGENTS.md`

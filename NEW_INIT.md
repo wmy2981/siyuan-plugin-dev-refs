@@ -1,19 +1,13 @@
 # 新插件仓库初始化
 
-新开插件仓库时，先读完 [RULES.md](./RULES.md)，再按本文件执行。目标不是只生成目录，而是得到一个依赖已锁定、可静态检查、可打包并具备后续开发文档的仓库。未经用户明确要求，不创建远程仓库、push 或发布。
+新开插件仓库时，先读完 [RULES.md](./RULES.md)（涉及宿主 UI/DOM/多端时同时读 [HOST_NOTES.md](./HOST_NOTES.md)），再按本文件执行。目标不是只生成目录，而是得到一个依赖已锁定、可静态检查、可打包校验并具备后续开发文档的仓库。未经用户明确要求，不创建远程仓库、push 或发布。
 
 ## 一、开始前确认
 
 - 明确插件名称、功能范围、目标端和最低思源版本依据。仓库名、安装目录名和 `plugin.json.name` 必须一致。
-- 在插件仓库根目录准备 `dev-refs` 链接，指向本参考仓库。Windows 可执行：
-
-  ```powershell
-  New-Item -ItemType SymbolicLink -Path dev-refs -Target E:\Projects\siyuan-plugin-dev-refs
-  ```
-
-  创建符号链接需要开发者模式或管理员权限。参考仓库缺失时先运行 `dev-refs/RunMe.ps1`。
-- 查阅 `dev-refs/plugin-sample/README.zh-CN.md` 了解 manifest 字段，按实际使用的 API 在 `dev-refs/petal/` 和 `dev-refs/siyuan/` 核对实现，不要照抄示例的平台范围和 `minAppVersion`。
-- 若用户已提供仓库，先检查现有文件、分支和未提交改动；以下为缺少项补齐，不覆盖已有实现。
+- 直接按本参考仓库的本地实际路径查阅资料与复制资产，**不要在插件仓库内创建符号链接**。上游参考仓库缺失时先在本参考仓库运行 `RunMe.ps1`（Windows）或 `RunMe.sh`（Linux/macOS/容器）。
+- 查阅本参考仓库的 `plugin-sample/README.zh-CN.md` 了解 manifest 字段，按实际使用的 API 在 `petal/` 和 `siyuan/` 核对实现，不要照抄示例的平台范围和 `minAppVersion`。
+- 若用户已提供仓库，先检查现有文件、分支和未提交改动；以下仅为缺少项补齐，不覆盖已有实现。
 
 ## 二、建立仓库骨架
 
@@ -31,31 +25,33 @@
    scripts/
    plugin.json
    package.json
+   pnpm-lock.yaml
    tsconfig.json
-   webpack.config.js（或项目选定的 Vite 配置）
+   vite.config.ts
    README.md
    README.zh-CN.md
    LICENSE
    .gitignore
-   CLAUDE.md
+   AGENTS.md
    ```
 
-3. 参考 `dev-refs/plugin-sample/` 编写入口、样式和构建配置，但遵守以下差异：
-   - 使用 npm，不复制 `pnpm-lock.yaml`、`packageManager` 或示例的 Node ≥24 要求；workflow 使用 Node 20。
-   - 启用严格 TypeScript，配置 `noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax`。
-   - 插件入口 bundle 输出 CommonJS，`siyuan` 配置为 external。第三方依赖打入 bundle，样式输出 `index.css`。
-   - 开发构建只写仓库根目录；生产构建写 `dist/` 和 `package.zip`，并复制 manifest、双语 README、LICENSE、`src/i18n/` 和实际存在的图标、预览图。zip 内不得保留 `dist/` 顶层目录。
-   - 只有实际需要内核插件时才添加 `kernel.js` 构建和 `kernels` 声明；不要复制无效入口或全平台声明。
-4. `package.json` 至少提供：
-   - `typecheck`：只检查类型，不生成文件。
-   - `build`：生产构建并生成 zip。
-   - `dev`：开发构建；它是 watch 任务，验证时不要运行。
-   - 需要单元测试时再提供 `test`，不要添加空测试或默认引入测试框架。
+3. 入口、样式、TypeScript 与构建配置约定：
+   - 使用 **pnpm**、**Vite** 和 **Node 24**：`package.json` 声明 `"type": "module"`、`"engines": { "node": ">=24" }` 以及 `"packageManager": "pnpm@<当前最新具体版本>"`（例如用 `pnpm -v` 获取当前已安装的最新版本号）。
+   - `tsconfig.json` 启用 `strict`、`noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax`，`target: "ES2022"`、`module: "ESNext"`、`moduleResolution: "Bundler"`、`noEmit: true`。
+   - 直接复制本参考仓库的 `templates/vite.config.ts`：CommonJS 输出、`siyuan` 通过 `rolldownOptions.external` 外部化、`dev` 输出仓库根目录、`prod` 清空并写入 `dist/` 后用 `fflate` 打扁平 `package.zip` 并校验 `assertConsoleKept`。
+   - 只有实际需要内核插件时才增加 `kernel.js` 构建和 `kernels` 声明；不要复制无效入口或全平台声明。
+4. `package.json` 至少提供以下脚本：
+   - `dev`：`vite build --watch --mode development`（watch 任务，验证时不要运行）
+   - `build`：`vite build --mode production`
+   - `typecheck`：`tsc --noEmit`
+   - `verify:package`：`node scripts/verify-package.mjs`
+   - `render:icon`：`node scripts/render-icon.mjs`
+   - `render:preview`：`node scripts/render-preview.mjs`
+   - 需要单元测试时再提供 `test`（`vitest run`），不要添加空测试或默认引入测试框架。
 5. `.gitignore` 至少包含：
 
    ```gitignore
    node_modules/
-   dev-refs
    dist/
    package.zip
    /index.js
@@ -63,39 +59,50 @@
    /kernel.js
    /i18n/
    *.local.md
+   .DS_Store
+   Thumbs.db
+   coverage/
    ```
 
 ## 三、复制并接通可复用资产
 
-复制以下文件，不另写重复实现：
+直接从本参考仓库的本地路径复制以下文件，不另写重复实现：
 
-| 源文件 | 目标 | 接入要求 |
+| 本参考仓库源文件 | 插件仓库目标 | 接入要求 |
 | --- | --- | --- |
-| `dev-refs/workflows/cd.yml` | `.github/workflows/cd.yml` | 调用 `npm ci` 和 `npm run build`，依赖 `scripts/release-notes.mjs`；不需要另行捏造 CI 工作流 |
-| `dev-refs/scripts/release-notes.mjs` | `scripts/release-notes.mjs` | 仅用 git 和 Node 内置模块，无额外依赖 |
-| `dev-refs/scripts/render-icon.mjs` | `scripts/render-icon.mjs` | 依赖 sharp，生成 `assets/icon.png` |
-| `dev-refs/scripts/render-preview.mjs` | `scripts/render-preview.mjs` | 依赖 sharp 和 Playwright，生成 `assets/preview.png` |
+| `templates/vite.config.ts` | `vite.config.ts` | Vite 8 插件一体化打包（`fflate` + `assertConsoleKept`），按项目需要可选开启许可 banner 或调整 `target` |
+| `workflows/cd.yml` | `.github/workflows/cd.yml` | 使用 `pnpm` + Node 24，调用 `typecheck`、`build`、可选 `test`、`verify:package` 与 `scripts/release-notes.mjs`；不另行捏造 CI |
+| `scripts/verify-package.mjs` | `scripts/verify-package.mjs` | 零依赖解析 zip 中央目录，按 `plugin.json` 动态校验必需文件、扁平布局与图片体积 |
+| `scripts/release-notes.mjs` | `scripts/release-notes.mjs` | 仅用 git、gh 和 Node 内置模块，无额外依赖 |
+| `scripts/render-icon.mjs` | `scripts/render-icon.mjs` | 依赖 `sharp`，生成 `assets/icon.png` |
+| `scripts/render-preview.mjs` | `scripts/render-preview.mjs` | 依赖 `sharp`、`playwright`（注入模式还需 `sass-embedded`），生成 `assets/preview.png` |
 
-在 `package.json` 的 `devDependencies` 中加入 `sharp`、`playwright` 以及构建所需依赖，然后运行 `npm install` 生成锁文件。首次生成预览图前运行 `npx playwright install chromium`；这只用于本地静态 HTML 截图，不是启动思源做测试。
+使用 `pnpm add -D <pkg>@latest` 安装最新版本的开发依赖，常见集合：
 
-建议增加 `render:icon`、`render:preview` 脚本分别调用对应文件。修改图源后先渲染再构建。
+```bash
+pnpm add -D vite@latest typescript@latest siyuan@latest @types/node@latest fflate@latest sass-embedded@latest sharp@latest playwright@latest
+```
+
+- 按需补充运行时依赖或测试依赖（如 `vitest@latest`）。
+- pnpm v10+ 默认阻止依赖的生命周期构建脚本；若 `sharp`、`esbuild` 等原生依赖需要构建脚本，在 `package.json` 的 `pnpm.onlyBuiltDependencies` 中显式放行（不要全局放开）。
+- 首次生成预览图前运行 `pnpm exec playwright install chromium`；这只用于本地 HTML 截图，不是启动思源做测试。
 
 ## 四、填写项目内容
 
-1. 按 RULES 七填写 `plugin.json`。新仓库可使用初始版本 `0.1.0`，但不得因此自行提升既有项目版本。`backends`、`frontends`、`minAppVersion` 和 `kernels` 按实际能力填写。
-2. 实现最小可运行入口：导出插件类，正确实现生命周期，提供英文和简体中文 i18n。只实现用户要求的初始功能，不为“完整骨架”增加无关设置或示例命令。
-3. 双语 README 保持内容对等，说明功能、设置、限制和手动验证方式，并互相链接、链接 LICENSE。预览图使用 RULES 六的远程地址。
-4. `CLAUDE.md` 记录本项目的实际命令、模块划分、manifest 特殊约束和已知限制，不复制 RULES，也不引用参考目录。
-5. 绘制 `assets/icon.svg` 和固定为 1024×768 的 `assets/preview.html`，运行渲染脚本生成 PNG。预览图必须基于插件实际界面，不放虚构功能。
+1. 按 RULES 七填写 `plugin.json`。新仓库可使用初始版本 `0.1.0`，但不得因此自行提升既有项目版本。`backends`、`frontends`、`minAppVersion`、`settingsWindow` 和 `kernels` 按实际能力填写。
+2. 实现最小可运行入口：导出插件类，正确实现生命周期，提供英文和简体中文 i18n，并封装带插件前缀的集中日志模块。只实现用户要求的初始功能，不为“完整骨架”增加无关设置或示例命令。
+3. 双语 README 保持内容对等，说明功能、设置、限制和手动验证方式，并互相链接、链接 MIT `LICENSE`。预览图使用 RULES 六的远程地址。
+4. `AGENTS.md` 记录本项目的实际命令、模块划分、manifest 特殊约束和已知限制，不复制 RULES，也不引用本参考仓库。
+5. 绘制 `assets/icon.svg` 和固定为 1024×768 的 `assets/preview.html`（推荐包含 `<!--PREVIEW_STYLES-->` 占位符，使用与组件一致的 DOM 配合注入模式渲染真机样式），运行 `pnpm run render:icon` 与 `pnpm run render:preview` 生成 PNG。预览图必须基于插件实际界面，不放虚构功能。
 
 ## 五、交付前验收
 
 按顺序执行并修正失败：
 
-1. `npm run typecheck`
-2. `npm run build`
-3. 项目已有 lint/check 或用户要求的单元测试
-4. 检查 `dist/` 与 `package.zip`：zip 根目录包含 RULES 四要求的全部文件，i18n 和 README 内容正确，不含源码、`node_modules`、临时文件或测试数据；确认没有因 PNG 缺失而静默漏打包。
-5. 检查 `git status --short` 和最终 diff：没有构建产物、`dev-refs`、锁文件遗漏或无关格式化，没有覆盖用户已有改动。
+1. `pnpm run typecheck`
+2. `pnpm run build`
+3. `pnpm run verify:package`
+4. 项目已有 lint / format:check / check 或用户要求的 `pnpm test`
+5. 检查 `git status --short` 和最终 diff：没有构建产物、锁文件（`pnpm-lock.yaml`）齐全、没有无关格式化，也没有覆盖用户已有改动。
 
-初始化完成的最低标准是：文件和 manifest 契约齐全，`npm ci` 所需锁文件存在，静态检查与生产构建通过，zip 内容核对完成，后续开发者能从 `CLAUDE.md` 找到项目命令。默认不启动思源，不做 API 或浏览器端到端验证；确需验证时严格按 RULES 二使用临时实例。最后报告已完成项、实际运行的检查、未验证的真实环境行为和待用户决定的事项。
+初始化完成的最低标准是：文件和 manifest 契约齐全，`pnpm-lock.yaml` 存在且与 `package.json` 一致，静态检查、生产构建与包校验全部通过，后续开发者能从 `AGENTS.md` 找到项目命令。默认不启动思源，不做 API 或浏览器端到端验证；确需验证时严格按 RULES 二使用临时实例。最后报告已完成项、实际运行的检查、未验证的真实环境行为和待用户决定的事项。
