@@ -1,6 +1,6 @@
 # 思源笔记插件开发通用规则
 
-本文件约束所有插件项目的硬性工程规范。各仓库的 `AGENTS.md` 只记录该项目的实现、命令和限制；冲突时先指出并确认，不要静默覆盖本文件。思源宿主 API、DOM、样式、多端适配与单元测试避坑细节见 [HOST_NOTES.md](./HOST_NOTES.md)。
+本文件约束所有插件项目的硬性工程规范。各仓库的 `AGENTS.md` 只记录该项目的实现、命令和限制；冲突时先指出并确认，不要静默覆盖本文件。思源宿主 API、DOM、样式、多端适配与单元测试避坑细节见 [host-notes.md](./host-notes.md)。
 
 ## 一、Git 与分支
 
@@ -29,10 +29,11 @@
   siyuan serve --workspace "<临时工作空间>" --home-dir "<临时用户配置目录>" --port 16806 --accessAuthCode "<随机测试授权码>"
   ```
 
-## 三、参考资料
+## 三、参考资料与内置资产
 
-- 官方行为以本参考仓库中的 `siyuan/`、`plugin-sample/` 和 `petal/` 为准，开发与初始化时直接按本参考仓库的本地实际路径查阅和复制资产，**不在插件仓库内创建符号链接**。上游参考仓库缺失或过期时运行本参考仓库的 `RunMe.ps1` 或 `RunMe.sh` 更新。
-- 对外文档、代码注释和提交信息不得提及本参考仓库；已忽略的 `*.local.md` 和计划文档可以引用。
+- 可复用模板、脚本与工作流直接从本 skill 目录的 `assets/` 复制到插件仓库，**不在插件仓库内创建符号链接**。
+- 思源官方行为以 `siyuan-note/siyuan`、`siyuan-note/plugin-sample` 和 `siyuan-note/petal` 为准：本机存在 `siyuan-plugin-dev-refs` 本地克隆时优先直接查阅其 `siyuan/`、`plugin-sample/`、`petal/`（缺失或过期时运行其中的 `RunMe.ps1` 或 `RunMe.sh` 更新）；未配置本地克隆时，优先查项目内 `node_modules/siyuan` 类型声明并通过 GitHub 核对上游仓库，不得猜测。
+- 对外文档、代码注释、issue 评论和提交信息不得提及本 skill 或参考仓库；已忽略的 `*.local.md` 和计划文档可以引用。
 
 ## 四、仓库结构与构建
 
@@ -40,7 +41,7 @@
   - 提交 `pnpm-lock.yaml`，CI/CD 使用 `pnpm install --frozen-lockfile`。
   - `package.json` 声明 `"engines": { "node": ">=24" }` 与 `"packageManager": "pnpm@<最新具体版本>"`。
   - 所有依赖及 GitHub Actions 尽可能使用最新版本。
-- 基于本参考仓库 `templates/vite.config.ts` 采用 **Vite 插件一体化打包**：
+- 基于本 skill 内置的 `assets/templates/vite.config.ts` 采用 **Vite 插件一体化打包**：
   - `index.js` 必须输出 CommonJS；思源会包装并 `eval`，ESM 输出会报错。`siyuan` 必须 external（Vite 8 通过 `rolldownOptions.external: ["siyuan"]`），由宿主注入，不得打包或 vendor。
   - 编译目标默认 `es2022`（仅需兼容老旧移动端 WebView 时再降为 `es2015`）；`index.js` 头部按需可选写入简短 SPDX 许可 banner。
   - `dev`（`vite build --watch --mode development`）只写仓库根目录的 `index.js`、`index.css` 和 `i18n/`；验证时不要启动 watch。
@@ -90,7 +91,7 @@
 
 ## 八、CI / CD / 发布
 
-- 本参考仓库只提供可复用的 `workflows/cd.yml`；若项目自行配置 CI，应在 push `main`/`dev`、PR 和手动触发时运行 `pnpm install --frozen-lockfile`、`typecheck`、项目已有 `format:check` / `lint` / `check` / `test`、`build` 和 `verify:package`，并配置同分支 `concurrency` 取消与 `timeout-minutes`。
+- 本 skill 只提供可复用的 `assets/workflows/cd.yml`；若项目自行配置 CI，应在 push `main`/`dev`、PR 和手动触发时运行 `pnpm install --frozen-lockfile`、`typecheck`、项目已有 `format:check` / `lint` / `check` / `test`、`build` 和 `verify:package`，并配置同分支 `concurrency` 取消与 `timeout-minutes`。
 - CD 在 push `main` 与手动触发（仅 `refs/heads/main`）时校验版本一致性，依次运行 `typecheck`、`build`、可选 `test`（`pnpm run --if-present test`）与 `verify:package`，再与最高 `v*` tag 比较：版本升高才生成发行说明并用 `gh release create` 原子打标发版；相同则跳过 Release；更低则失败。构建成功时始终上传 `package.zip` artifact。
 - workflow 的 `node-version` 固定为 `24`，使用最新主版本 GitHub Actions，通过 `pnpm/action-setup` 自动读取 `package.json` 中的 `packageManager`（不写死版本号）并启用 `cache: pnpm`。
 - 首次上架须获用户明确授权：fork `siyuan-note/bazaar`，在根目录 `plugins.txt` 只追加一行 `owner/repo`，每个 PR 只加一个包。后续更新无需 PR，集市索引通常 1–3 小时更新。
@@ -100,8 +101,9 @@
 
 未列出的字段枚举和行为不要猜测：
 
-- 宿主 API / DOM / 样式 / 多端 / 单元测试避坑：[HOST_NOTES.md](./HOST_NOTES.md)
-- manifest 字段：`plugin-sample/README.zh-CN.md`
-- API 类型：`petal/`
-- 插件生命周期、块渲染、发布实现：`siyuan/app/src/plugin/`、`siyuan/kernel/` 和 `siyuan/docs/`
-- 单项目命令、模块和限制：该仓库的 `AGENTS.md`
+- 宿主 API / DOM / 样式 / 多端 / 单元测试避坑：[host-notes.md](./host-notes.md)
+- 新插件仓库初始化清单：[new-init.md](./new-init.md)
+- manifest 字段：上游 `plugin-sample/README.zh-CN.md`（`siyuan-note/plugin-sample`）
+- API 类型：项目 `node_modules/siyuan` 或上游 `petal/`（`siyuan-note/petal`）
+- 插件生命周期、块渲染、发布实现：上游 `siyuan/app/src/plugin/`、`siyuan/kernel/` 和 `siyuan/docs/`（`siyuan-note/siyuan`）
+- 单项目命令、模块和限制：目标插件仓库的 `AGENTS.md`
