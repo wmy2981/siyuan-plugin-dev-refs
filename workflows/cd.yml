@@ -16,19 +16,24 @@ jobs:
     # 手动触发可以选任意分支，这里再拦一道：非 main 一律不发布
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # 需要完整历史与全部 tag 才能比较版本、生成发行说明
           fetch-depth: 0
           fetch-tags: true
 
+      # 不写死 version，自动读取 package.json 中的 packageManager 字段
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
 
       - name: Check version consistency
         id: version
@@ -43,18 +48,21 @@ jobs:
           echo "version=$plugin_version" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
 
       - name: Build
         id: build
-        run: npm run build
+        run: pnpm run build
 
-      # 发布前自己再验一遍，不能指望另一条 CI workflow 已经把过关
+      # 发布前自己再验一遍，不能指望另一条 CI workflow 已经把过关；没有 test 脚本时自动跳过
       - name: Unit tests
-        run: npm test
+        run: pnpm run --if-present test
 
       - name: Verify package contents
-        run: npm run verify:package
+        run: pnpm run verify:package
 
       - name: Compare with the latest tag
         id: compare
@@ -102,7 +110,7 @@ jobs:
       # 版本校验失败（不一致或降级）时也会执行，产物始终可从 Actions 页面下载
       - name: Upload package
         if: always() && steps.build.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: package
           path: package.zip
