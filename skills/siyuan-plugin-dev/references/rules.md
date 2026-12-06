@@ -32,7 +32,7 @@
 ## 三、参考资料与内置资产
 
 - 可复用模板、脚本与工作流直接从本 skill 目录的 `assets/` 复制到插件仓库，**不在插件仓库内创建符号链接**。
-- 思源官方行为以 `siyuan-note/siyuan`、`siyuan-note/plugin-sample` 和 `siyuan-note/petal` 为准：本机存在 `siyuan-plugin-dev-refs` 本地克隆时优先直接查阅其 `siyuan/`、`plugin-sample/`、`petal/`（缺失或过期时运行其中的 `RunMe.ps1` 或 `RunMe.sh` 更新）；未配置本地克隆时，优先查项目内 `node_modules/siyuan` 类型声明并通过 GitHub 核对上游仓库，不得猜测。
+- 思源官方行为以 `siyuan-note/siyuan`、`siyuan-note/plugin-sample` 和 `siyuan-note/petal` 为准：先用本 skill 内置 `scripts/sync-refs.mjs --locate` 按优先级（`SIYUAN_PLUGIN_DEV_REFS` → `../siyuan-plugin-dev-refs` → `~/.cache/siyuan-plugin-dev-refs`）探测本机已有参考仓库；未命中时优先查阅插件的 `node_modules/siyuan` 与 `gh api` / `gh search code` 只读查询 GitHub 上游，确需全文深查且征得用户同意后再运行 `scripts/sync-refs.mjs` 同步到本地缓存，不得猜测。
 - 对外文档、代码注释、issue 评论和提交信息不得提及本 skill 或参考仓库；已忽略的 `*.local.md` 和计划文档可以引用。
 
 ## 四、仓库结构与构建
@@ -61,8 +61,9 @@
 
 - 保持按需选用 linter/formatter：新项目不强制预装 ESLint 或 dprint；已有项目按其既有配置执行，只格式化自己修改的文件。
 - TypeScript 使用 4 空格、双引号、分号和中文注释。`tsconfig.json` 启用 `strict`、`noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax`，`target: "ES2022"`；未引用符号会导致构建失败，确需保留时显式 export。
-- 只使用官方插件 API、事件总线、内核 API 和思源样式。UI 的颜色、字体、圆角和间距使用 `--b3-*` 变量，不硬编码已有主题值。
-- 可复用 `b3-list-item`、`layout-tab-bar`、`item`、`config-items`、`b3-label` 等纯样式类。`.config__tab-container`、`.config__panel`、`.config__side`、`.config__tab-wrap` 等会被内核识别的结构类必须改用自有类名。
+- 默认采用**原生 TypeScript + 原生 DOM + SCSS** 实现功能与界面，不无故引入 React、Vue、Svelte、Tailwind 或第三方 UI 组件库（仅在用户明确指定时例外）。
+- 只使用官方插件 API、事件总线、内核 API 和思源原生 UI 体系：弹窗、设置页、右键菜单与反馈提示优先使用宿主 `Dialog`、`Setting`、`Menu`、`showMessage`、`confirm`；UI 的颜色、字体、圆角和间距使用 `--b3-*` 变量，图标优先复用思源内置 SVG 图标，不硬编码已有主题值或另造割裂的第三方风格。
+- 可复用 `b3-button`、`b3-text-field`、`b3-switch`、`b3-select`、`b3-slider`、`b3-list-item`、`layout-tab-bar`、`item`、`config-items`、`b3-label` 等思源原生纯样式类。`.config__tab-container`、`.config__panel`、`.config__side`、`.config__tab-wrap` 等会被内核识别的结构类必须改用自有类名。
 - 禁止 `fs`、`require("electron")` 和其他 Node API，以免破坏同步或损坏云数据。跨域或第三方 HTTP 请求经内核 `/api/network/forwardProxy` 发出。
 - 持久化只使用 `plugin.loadData` / `saveData` / `removeData`（`data/storage/petal/<plugin>/`）；文件读写使用 `/api/file/*`。`saveData` 可能在落盘前 resolve 且不检查 `response.code`，写入后必须读回校验。
 - 卸载插件（`uninstall()`）不删除 `data/storage/petal/<plugin>/` 下的用户配置，保留重装后恢复数据的能力。

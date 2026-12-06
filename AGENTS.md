@@ -17,6 +17,8 @@
 └── skills/
     └── siyuan-plugin-dev/              # 单一事实来源的 Agent Skill
         ├── SKILL.md                    # 入口、归属门禁、文档路由与元数据（含 metadata.version）
+        ├── scripts/
+        │   └── sync-refs.mjs           # 供 Agent 只读探测或按需同步上游三仓库缓存的脚本
         ├── references/
         │   ├── rules.md                # 通用工程规范
         │   ├── host-notes.md           # 宿主 API / DOM / 样式 / 多端 / 单元测试避坑清单
@@ -58,7 +60,7 @@
 
 提交改动前按需执行对应检查：
 
-1. 修改 `skills/siyuan-plugin-dev/assets/scripts/*.mjs` 后，运行 `node --check <文件路径>` 验证语法无误。
+1. 修改 `skills/siyuan-plugin-dev/scripts/*.mjs` 或 `skills/siyuan-plugin-dev/assets/scripts/*.mjs` 后，运行 `node --check <文件路径>` 验证语法无误。
 2. 修改 `skills/siyuan-plugin-dev/SKILL.md` 或 `references/*.md` 后，核对相对链接全部可达、YAML frontmatter 格式有效、`description` 未超 1024 字符。
 3. 使用 `npx skills add . --list` 确认 `npx skills` 能正常发现 `siyuan-plugin-dev`。
 4. 检查 `git status --short` 与 `git diff`，确保无未忽略的本地临时文件或上游仓库变更混入。

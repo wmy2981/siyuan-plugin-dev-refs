@@ -7,7 +7,7 @@
 - 先按 [../SKILL.md](../SKILL.md) 确认该项目属于 `wmy2981`；归属未明时先向用户确认，明确属于其他作者时立即停用本 skill。
 - 明确插件名称、功能范围、目标端和最低思源版本依据。仓库名、安装目录名和 `plugin.json.name` 必须一致。
 - 直接从本 skill 目录的 `assets/` 复制可复用模板、工作流与脚本，**不要在插件仓库内创建符号链接**。
-- 查阅上游 `plugin-sample/README.zh-CN.md` 了解 manifest 字段，按实际使用的 API 在项目 `node_modules/siyuan` 或本地参考仓库的 `petal/`、`siyuan/` 核对实现，不要照抄示例的平台范围和 `minAppVersion`。本机参考仓库的上游源码缺失或过期时，可在本地参考仓库运行 `RunMe.ps1`（Windows）或 `RunMe.sh`（Linux/macOS/容器）。
+- 查阅上游 `plugin-sample/README.zh-CN.md` 了解 manifest 字段，按实际使用的 API 在项目 `node_modules/siyuan`、本机参考仓库（可通过本 skill 的 `scripts/sync-refs.mjs --locate` 自动定位）或 GitHub 上游核对实现，不要照抄示例的平台范围和 `minAppVersion`。如需拉取或更新本地上游缓存，先征得用户同意再运行 `scripts/sync-refs.mjs`（或在本地参考仓库运行 `RunMe.ps1` / `RunMe.sh`）。
 - 若用户已提供仓库，先检查现有文件、分支和未提交改动；以下仅为缺少项补齐，不覆盖已有实现。
 
 ## 二、建立仓库骨架
@@ -91,7 +91,7 @@ pnpm add -D vite@latest typescript@latest siyuan@latest @types/node@latest fflat
 ## 四、填写项目内容
 
 1. 按 [rules.md](./rules.md) 第七节填写 `plugin.json`。新仓库可使用初始版本 `0.1.0`，但不得因此自行提升既有项目版本。`backends`、`frontends`、`minAppVersion`、`settingsWindow` 和 `kernels` 按实际能力填写。
-2. 实现最小可运行入口：导出插件类，正确实现生命周期，提供英文和简体中文 i18n，并封装带插件前缀的集中日志模块。只实现用户要求的初始功能，不为“完整骨架”增加无关设置或示例命令。
+2. 实现最小可运行入口：默认使用**原生 TypeScript + 原生 DOM + SCSS**（不预装 React/Vue/Svelte/Tailwind 或第三方 UI 库），导出插件类并正确实现生命周期，界面控件与弹窗优先采用思源原生 UI 组件（`Dialog`、`Setting`、`Menu`、`showMessage` 等）、`b3-*` 纯样式类与 `--b3-*` 变量，提供英文和简体中文 i18n，并封装带插件前缀的集中日志模块。只实现用户要求的初始功能，不为“完整骨架”增加无关设置或示例命令。
 3. 双语 README 保持内容对等，说明功能、设置、限制和手动验证方式，并互相链接、链接 MIT `LICENSE`。预览图使用 [rules.md](./rules.md) 第六节的远程地址。
 4. `AGENTS.md` 记录本项目的实际命令、模块划分、manifest 特殊约束和已知限制，不复制通用规范，也不引用本 skill 或参考仓库。
 5. 绘制 `assets/icon.svg`（背景采用满版直角，禁止自带圆角和透明外边距）和固定为 1024×768 的 `assets/preview.html`（推荐在 `<head>` 放 `<!--PREVIEW_STYLES-->` 占位符，使用思源原生图标时在 `<body>` 引入 `<script src="icon.js"></script>`，以与组件一致的 DOM 配合注入模式渲染真机样式），运行 `pnpm run render:icon` 与 `pnpm run render:preview` 生成 PNG。预览图必须基于插件实际界面，不放虚构功能。

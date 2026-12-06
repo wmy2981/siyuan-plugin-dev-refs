@@ -1,11 +1,11 @@
 ---
 name: siyuan-plugin-dev
 description: >-
-  专用于开发、维护、初始化、构建、打包与发布 wmy2981 的思源笔记（SiYuan）插件项目的完整工程规范与可复用资产（pnpm + Vite 8 + Node 24、manifest 契约、宿主 API/DOM/多端避坑清单、图标与预览图渲染、包校验与 CD 发版工作流）。仅允许在开发 wmy2981 的思源插件项目时使用；凡属于其他作者或组织的思源插件项目（包括为他人仓库提 PR、修改第三方插件）严禁触发和使用本 skill。当用户在 wmy2981 的思源插件仓库或明确新建 wmy2981 思源插件时，涉及新建骨架、功能开发、样式适配、plugin.json 配置、图标/预览图生成、打包校验、发布流程或宿主 API 排查，务必激活本 skill。
+  专用于开发、维护、初始化、构建、打包与发布 wmy2981 的思源笔记（SiYuan）插件项目的完整工程规范与可复用资产（原生 TypeScript/DOM/SCSS 与思源原生 UI、pnpm + Vite 8 + Node 24、manifest 契约、宿主 API/DOM/多端避坑清单、图标与预览图渲染、包校验、上游源码探测与 CD 发版工作流）。仅允许在开发 wmy2981 的思源插件项目时使用；凡属于其他作者或组织的思源插件项目（包括为他人仓库提 PR、修改第三方插件）严禁触发和使用本 skill。当用户在 wmy2981 的思源插件仓库或明确新建 wmy2981 思源插件时，涉及新建骨架、功能开发、样式适配、plugin.json 配置、图标/预览图生成、打包校验、发布流程或宿主 API 排查，务必激活本 skill。
 compatibility: "Requires Node.js >= 24, pnpm, git, and GitHub CLI (gh)"
 metadata:
   author: "wmy2981"
-  version: "1.0.0"
+  version: "1.1.0"
   repository: "https://github.com/wmy2981/siyuan-plugin-dev-refs"
 ---
 
@@ -43,11 +43,12 @@ metadata:
 
 完整条文以 [references/rules.md](references/rules.md) 为准，以下红线在任何场景下均不得突破：
 
-1. **严禁触碰维护者的本机思源**：禁止读写维护者本机思源应用、工作空间、数据及浏览器会话（桌面端、HTTP API、MCP、调试端口、CLI 均禁止）。唯一例外是 `scripts/render-preview.mjs` 仅只读读取本机思源安装目录的静态外观资源（`resources/appearance/` 与 `resources/stage/`）。
-2. **默认仅做静态验收**：默认只运行 `pnpm run typecheck`、`pnpm run build`、`pnpm run verify:package` 及项目已有静态检查/单元测试；未在真实环境运行时，严禁声称功能已通过运行验证。仅当用户明确要求 API 或端到端验证时，按 `references/rules.md` 第二节启动完全隔离的临时 `siyuan serve` 实例并在结束后清理。
-3. **外部与发版操作必须经明确授权**：未经用户明确要求，不修改版本号、不创建远程仓库、不 `git push`、不发布 Release、不上架集市。
-4. **构建与运行时硬约束**：统一使用 `pnpm` + `Vite 8` + `Node >= 24`；`index.js` 必须输出 CommonJS，`siyuan` 必须保持 external；禁止 Node / Electron API（跨域请求走内核 `/api/network/forwardProxy`）；`saveData` 写盘后必须 `loadData` 读回校验；`uninstall()` 不删除 `data/storage/petal/<plugin>/`；敏感凭据必须加密落盘，不可用时直接失败而不静默降级明文。
-5. **重载幂等与图标/预览图契约**：禁用/启用/重载插件不会刷新页面，注入 `<style>` 每次必须重写内容，监听器和资源清理必须幂等；`assets/icon.svg` 背景必须满版直角（禁圆角与透明外边距），`assets/preview.html` 固定 `1024×768` 并基于真实界面；改图源后必须重渲染、重构并通过 `verify:package`。
+1. **原生实现与思源原生 UI 体系**：默认使用**原生 TypeScript + 原生 DOM + SCSS** 实现功能和界面，禁止无故引入 React / Vue / Svelte / Tailwind 或第三方 UI 组件库（仅在用户明确要求时例外）。弹窗、设置、菜单、提示和控件优先复用思源原生组件与样式体系（`Dialog`、`Setting`、`Menu`、`showMessage`、`confirm`、`b3-button`、`b3-text-field`、`b3-switch`、`b3-select`、`b3-slider`、`b3-list-item`、`b3-label`、思源内置 SVG 图标及 `--b3-*` 变量），与思源本体视觉和交互保持一致。
+2. **严禁触碰维护者的本机思源**：禁止读写维护者本机思源应用、工作空间、数据及浏览器会话（桌面端、HTTP API、MCP、调试端口、CLI 均禁止）。唯一例外是 `scripts/render-preview.mjs` 仅只读读取本机思源安装目录的静态外观资源（`resources/appearance/` 与 `resources/stage/`）。
+3. **默认仅做静态验收**：默认只运行 `pnpm run typecheck`、`pnpm run build`、`pnpm run verify:package` 及项目已有静态检查/单元测试；未在真实环境运行时，严禁声称功能已通过运行验证。仅当用户明确要求 API 或端到端验证时，按 `references/rules.md` 第二节启动完全隔离的临时 `siyuan serve` 实例并在结束后清理。
+4. **外部与发版操作必须经明确授权**：未经用户明确要求，不修改版本号、不创建远程仓库、不 `git push`、不发布 Release、不上架集市。
+5. **构建与运行时硬约束**：统一使用 `pnpm` + `Vite 8` + `Node >= 24`；`index.js` 必须输出 CommonJS，`siyuan` 必须保持 external；禁止 Node / Electron API（跨域请求走内核 `/api/network/forwardProxy`）；`saveData` 写盘后必须 `loadData` 读回校验；`uninstall()` 不删除 `data/storage/petal/<plugin>/`；敏感凭据必须加密落盘，不可用时直接失败而不静默降级明文。
+6. **重载幂等与图标/预览图契约**：禁用/启用/重载插件不会刷新页面，注入 `<style>` 每次必须重写内容，监听器和资源清理必须幂等；`assets/icon.svg` 背景必须满版直角（禁圆角与透明外边距），`assets/preview.html` 固定 `1024×768` 并基于真实界面；改图源后必须重渲染、重构并通过 `verify:package`。
 
 ## 四、内置可复用资产
 
@@ -64,13 +65,47 @@ metadata:
 
 ## 五、上游官方源码与 API 核对
 
-上游三大仓库体量较大，不随本 skill 分发。遇到文档未覆盖的 API 行为、manifest 字段枚举或 `minAppVersion` 依据时，按以下优先级核对，绝不臆造：
+上游三大仓库（`siyuan`、`plugin-sample`、`petal`）体积较大，不随本 skill 安装包分发。遇到文档未覆盖的 API 行为、样式变量、manifest 字段枚举或 `minAppVersion` 依据时，按以下三级路径核对，绝不臆造：
 
-1. **本地上游参考目录（优先）**：若维护者本机已克隆 `siyuan-plugin-dev-refs` 并拉取了上游仓库（可检查环境变量 `SIYUAN_PLUGIN_DEV_REFS` 或用户告知的路径下的 `siyuan/`、`plugin-sample/`、`petal/`），直接查阅本地源码；若缺失或过期，提醒维护者在本地参考仓库运行 `RunMe.ps1` / `RunMe.sh`。
-2. **项目依赖与 GitHub 上游**：
-   - API 类型签名：查阅目标插件仓库的 `node_modules/siyuan`（与 `siyuan-note/petal` 对应）。
-   - manifest 字段：`siyuan-note/plugin-sample` 的 `README.zh-CN.md`。
-   - 宿主与内核真实实现：通过 `gh api` 等只读方式查阅 `siyuan-note/siyuan` 的 `app/src/plugin/`、`app/src/assets/scss/`、`kernel/bazaar/`、`kernel/plugin/` 与 `docs/`。
+### 1. 自动探测本机参考仓库（最优先、只读）
+
+运行本 skill 内置的探测脚本，它会按 `SIYUAN_PLUGIN_DEV_REFS` → 插件同级目录 `../siyuan-plugin-dev-refs`（及父目录直接并列克隆的 `../siyuan` 等）→ 默认缓存目录 `~/.cache/siyuan-plugin-dev-refs` 的顺序自动查找并输出 JSON：
+
+```bash
+node "<skill目录>/scripts/sync-refs.mjs" --locate
+```
+
+若 `found` 为 `true`，直接查阅返回路径下的 `siyuan/`、`plugin-sample/`、`petal/`。
+
+### 2. 免拉取轻量查询（本地无缓存或仅查单文件/类型）
+
+- **API 类型签名**：直接读取目标插件仓库的 `node_modules/siyuan`（与 `siyuan-note/petal` 一致）。
+- **manifest 字段**：用 `gh api` 直接读取上游原始文件（无需 base64 解码）：
+
+  ```bash
+  gh api -H "Accept: application/vnd.github.raw+json" repos/siyuan-note/plugin-sample/contents/README.zh-CN.md
+  ```
+
+- **思源宿主/内核源码与样式**：用 `gh search code` 定位路径，再用 `gh api` 读取 `dev` 分支原文（重点目录：`app/src/plugin/`、`app/src/assets/scss/`、`kernel/bazaar/`、`kernel/plugin/`、`docs/`）：
+
+  ```bash
+  gh search code --repo siyuan-note/siyuan "<关键词>"
+  gh api -H "Accept: application/vnd.github.raw+json" "repos/siyuan-note/siyuan/contents/app/src/plugin/API.ts?ref=dev"
+  ```
+
+### 3. 按需同步到本地缓存（需深度交叉检索源码时）
+
+若本地没有缓存且确实需要全文检索 `siyuan` 源码，**先征得用户同意**，再调用内置脚本拉取到缓存目录（默认 `~/.cache/siyuan-plugin-dev-refs`，若已命中本机 `siyuan-plugin-dev-refs` 仓库则自动更新原目录）：
+
+```bash
+# 快速浅克隆（推荐新机器使用；可传 --repos 仅同步所需仓库，如 --repos siyuan）
+node "<skill目录>/scripts/sync-refs.mjs" --shallow
+
+# 完整克隆（需要 git log / git blame 核对历史变更时使用）
+node "<skill目录>/scripts/sync-refs.mjs"
+```
+
+该脚本默认先试 SSH、失败自动回退 HTTPS，也支持 `--protocol https` 与 `--dir <目录>`。
 
 ## 六、交付前验收
 
