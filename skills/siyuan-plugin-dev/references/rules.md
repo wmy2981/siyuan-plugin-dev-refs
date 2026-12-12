@@ -32,7 +32,7 @@
 ## 三、参考资料与内置资产
 
 - 可复用模板、脚本与工作流直接从本 skill 目录的 `assets/` 复制到插件仓库，**不在插件仓库内创建符号链接**。
-- 思源官方行为以 `siyuan-note/siyuan`、`siyuan-note/plugin-sample` 和 `siyuan-note/petal` 为准：先用本 skill 内置 `scripts/sync-refs.mjs --locate` 按优先级（`SIYUAN_PLUGIN_DEV_REFS` → `../siyuan-plugin-dev-refs` → `~/.cache/siyuan-plugin-dev-refs`）探测本机已有参考仓库；未命中时优先查阅插件的 `node_modules/siyuan` 与 `gh api` / `gh search code` 只读查询 GitHub 上游，确需全文深查且征得用户同意后再运行 `scripts/sync-refs.mjs` 同步到本地缓存，不得猜测。
+- 思源官方行为以 `siyuan-note/siyuan`、`siyuan-note/plugin-sample` 和 `siyuan-note/petal` 为准：先用本 skill 内置 `scripts/sync-refs.mjs --locate` 按优先级（`SIYUAN_PLUGIN_DEV_REFS` → `../siyuan-plugin-dev-refs` → `~/.cache/siyuan-plugin-dev-refs`）探测本机已有参考仓库；未命中时优先查阅插件的 `node_modules/siyuan` 与 `gh api` / `gh search code` 只读查询 GitHub 上游，确需全文检索时直接运行 `scripts/sync-refs.mjs` 同步到本地缓存（无需征得用户同意；目标按 `--dir` → `SIYUAN_PLUGIN_DEV_REFS` → `~/.cache/siyuan-plugin-dev-refs` 的优先级决定），不得猜测。
 - 对外文档、代码注释、issue 评论和提交信息不得提及本 skill 或参考仓库；已忽略的 `*.local.md` 和计划文档可以引用。
 
 ## 四、仓库结构与构建

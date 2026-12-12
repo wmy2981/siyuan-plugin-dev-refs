@@ -11,9 +11,8 @@
 //
 //   node scripts/sync-refs.mjs [--dir <目录>] [--protocol ssh|https] [--shallow] [--repos a,b]
 //       将缺失的上游仓库 clone 到目标目录，已存在的以 --ff-only 拉取更新；默认先试 SSH，
-//       网络/远程失败自动回退 HTTPS。同步目标只落在显式 --dir、SIYUAN_PLUGIN_DEV_REFS、
-//       包含 skills/siyuan-plugin-dev/SKILL.md 的参考仓库目录或 ~/.cache/siyuan-plugin-dev-refs，
-//       绝不写入通用父目录（..）。仅在用户同意后执行同步。
+//       网络/远程失败自动回退 HTTPS。同步目标按优先级：显式 --dir -> SIYUAN_PLUGIN_DEV_REFS
+//       -> ~/.cache/siyuan-plugin-dev-refs。Agent 确需全文检索上游源码时直接执行，无需用户同意。
 import {execFileSync} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -118,10 +117,6 @@ function parseArgs(argv) {
     return opts;
 }
 
-function isRefRepoRoot(dir) {
-    return fs.existsSync(path.join(dir, "skills", "siyuan-plugin-dev", "SKILL.md"));
-}
-
 function inspectDir(dir) {
     const repos = {};
     let readyCount = 0;
@@ -186,18 +181,8 @@ function locateBest(explicitDir) {
     }
 
     const envDir = process.env.SIYUAN_PLUGIN_DEV_REFS?.trim();
-    if (envDir) {
-        const inspected = inspectDir(path.resolve(envDir));
-        return {found: false, ...inspected, defaultCacheDir: DEFAULT_CACHE_DIR};
-    }
-
-    const refRepoRoot = inspections.find((item) => isRefRepoRoot(item.dir));
-    if (refRepoRoot) {
-        return {found: false, ...refRepoRoot, defaultCacheDir: DEFAULT_CACHE_DIR};
-    }
-
-    const fallback = inspectDir(DEFAULT_CACHE_DIR);
-    return {found: false, ...fallback, defaultCacheDir: DEFAULT_CACHE_DIR};
+    const notFound = envDir ? inspectDir(path.resolve(envDir)) : inspectDir(DEFAULT_CACHE_DIR);
+    return {found: false, ...notFound, defaultCacheDir: DEFAULT_CACHE_DIR};
 }
 
 function resolveSyncRoot(explicitDir) {
@@ -207,16 +192,6 @@ function resolveSyncRoot(explicitDir) {
     const envDir = process.env.SIYUAN_PLUGIN_DEV_REFS?.trim();
     if (envDir) {
         return path.resolve(envDir);
-    }
-    const cwd = process.cwd();
-    const dedicatedCandidates = dedupeDirs([
-        cwd,
-        path.join(cwd, "siyuan-plugin-dev-refs"),
-        path.join(cwd, "..", "siyuan-plugin-dev-refs"),
-    ]);
-    const refRepo = dedicatedCandidates.find((dir) => isRefRepoRoot(dir));
-    if (refRepo) {
-        return refRepo;
     }
     return DEFAULT_CACHE_DIR;
 }

@@ -93,9 +93,9 @@ node "<skill目录>/scripts/sync-refs.mjs" --locate
   gh api -H "Accept: application/vnd.github.raw+json" "repos/siyuan-note/siyuan/contents/app/src/plugin/API.ts?ref=dev"
   ```
 
-### 3. 按需同步到本地缓存（需深度交叉检索源码时）
+### 3. 全文检索源码时同步到本地缓存
 
-若本地没有缓存且确实需要全文检索 `siyuan` 源码，**先征得用户同意**，再调用内置脚本拉取到缓存目录（默认 `~/.cache/siyuan-plugin-dev-refs`，若已命中本机 `siyuan-plugin-dev-refs` 仓库则自动更新原目录）：
+若本地没有缓存且确实需要全文检索 `siyuan` 源码，由你自行判定后直接调用内置脚本拉取，**无需征得用户同意**。同步目标按优先级决定：用户指定的 `--dir <目录>` → 环境变量 `SIYUAN_PLUGIN_DEV_REFS` → 默认缓存目录 `~/.cache/siyuan-plugin-dev-refs`：
 
 ```bash
 # 快速浅克隆（推荐新机器使用；可传 --repos 仅同步所需仓库，如 --repos siyuan）
@@ -105,7 +105,7 @@ node "<skill目录>/scripts/sync-refs.mjs" --shallow
 node "<skill目录>/scripts/sync-refs.mjs"
 ```
 
-该脚本默认先试 SSH、失败自动回退 HTTPS，也支持 `--protocol https` 与 `--dir <目录>`。
+该脚本默认先试 SSH、失败自动回退 HTTPS，也支持 `--protocol https` 与 `--dir <目录>`。拉取完成后直接查阅目标目录下的源码。
 
 ## 六、交付前验收
 

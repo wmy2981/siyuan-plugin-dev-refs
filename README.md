@@ -29,7 +29,7 @@ npx skills update
 所有规范文档与可复用资产均以 `skills/siyuan-plugin-dev/` 作为单一事实来源，随 skill 一并分发：
 
 - [skills/siyuan-plugin-dev/SKILL.md](./skills/siyuan-plugin-dev/SKILL.md)：Skill 入口、项目归属门禁、文档路由、上游源码核对与交付验收清单
-- [skills/siyuan-plugin-dev/scripts/sync-refs.mjs](./skills/siyuan-plugin-dev/scripts/sync-refs.mjs)：供 Agent 只读探测本机参考仓库（`SIYUAN_PLUGIN_DEV_REFS` → `../siyuan-plugin-dev-refs` → `~/.cache/siyuan-plugin-dev-refs`）或在用户同意后按需同步上游缓存的跨平台脚本
+- [skills/siyuan-plugin-dev/scripts/sync-refs.mjs](./skills/siyuan-plugin-dev/scripts/sync-refs.mjs)：供 Agent 只读探测本机参考仓库（`SIYUAN_PLUGIN_DEV_REFS` → `../siyuan-plugin-dev-refs` → `~/.cache/siyuan-plugin-dev-refs`）或在确需全文检索时按需同步上游缓存的跨平台脚本
 - [skills/siyuan-plugin-dev/references/rules.md](./skills/siyuan-plugin-dev/references/rules.md)：通用工程规范（原生 TypeScript/DOM/SCSS 与思源原生 UI 体系、分支、测试与本机思源禁区、pnpm + Vite 8 + Node 24、安全约定、manifest 契约、CI/CD 与集市上架）
 - [skills/siyuan-plugin-dev/references/host-notes.md](./skills/siyuan-plugin-dev/references/host-notes.md)：思源宿主 API、DOM、样式、多端适配与单元测试避坑清单
 - [skills/siyuan-plugin-dev/references/new-init.md](./skills/siyuan-plugin-dev/references/new-init.md)：新插件仓库初始化清单
@@ -37,14 +37,12 @@ npx skills update
 
 ## 本地拉取上游参考源码（可选）
 
-三个上游参考仓库（`siyuan`、`plugin-sample`、`petal`）体积较大，不入库也不随 skill 分发。在 Skill 模式下，Agent 会先用 `scripts/sync-refs.mjs --locate` 自动探测本机已有缓存，未命中时优先通过 `node_modules/siyuan` 与 `gh api` / `gh search code` 查阅上游，仅在深度检索且征得同意后才按需同步到 `~/.cache/siyuan-plugin-dev-refs`。
+三个上游参考仓库（`siyuan`、`plugin-sample`、`petal`）体积较大，不入库也不随 skill 分发。在 Skill 模式下，Agent 会先用 `scripts/sync-refs.mjs --locate` 自动探测本机已有缓存，未命中时优先通过 `node_modules/siyuan` 与 `gh api` / `gh search code` 查阅上游，确需全文检索时才按需同步到 `~/.cache/siyuan-plugin-dev-refs`。
 
-如需在当前仓库提前准备好本地完整参考源码，克隆本仓库后运行 skill 内置的同步脚本（需要 Node.js）：
+如需在当前仓库提前准备好本地完整参考源码，克隆本仓库后运行 skill 内置的同步脚本，并用 `--dir .` 指定拉到仓库根目录（需要 Node.js）：
 
 ```bash
 git clone git@github.com:wmy2981/siyuan-plugin-dev-refs.git
 cd siyuan-plugin-dev-refs
-node skills/siyuan-plugin-dev/scripts/sync-refs.mjs
-```
-
-脚本会自动识别当前目录是本仓库，并把三个参考仓库拉到仓库根目录。它是幂等的：`siyuan`（`dev` 分支）、`plugin-sample`、`petal`（`main` 分支）缺则 clone、有则带 tag 更新；默认走 SSH，失败自动回退 HTTPS，也可加 `--protocol https` 强制走 HTTPS，加 `--shallow` 只克隆最新一层提交。
+node skills/siyuan-plugin-dev/scripts/sync-refs.mjs --dir .
+```它是幂等的：`siyuan`（`dev` 分支）、`plugin-sample`、`petal`（`main` 分支）缺则 clone、有则带 tag 更新；默认走 SSH，失败自动回退 HTTPS，也可加 `--protocol https` 强制走 HTTPS，加 `--shallow` 只克隆最新一层提交。

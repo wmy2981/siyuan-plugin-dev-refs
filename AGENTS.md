@@ -50,11 +50,11 @@
 
 ## 更新上游参考资料
 
-如需核对思源最新源码，在仓库根目录运行 skill 内置的同步脚本（幂等，缺则 clone、有则带 tag 快进；默认 SSH，失败自动回退 HTTPS，支持显式指定 HTTPS 与浅克隆）：
+如需核对思源最新源码，在仓库根目录运行 skill 内置的同步脚本，并用 `--dir .` 把参考仓库更新到仓库根目录（不加 `--dir` 时默认写入 `~/.cache/siyuan-plugin-dev-refs`）。脚本幂等，缺则 clone、有则带 tag 快进；默认 SSH，失败自动回退 HTTPS，支持显式指定 HTTPS 与浅克隆：
 
 ```bash
-node skills/siyuan-plugin-dev/scripts/sync-refs.mjs            # 完整同步
-node skills/siyuan-plugin-dev/scripts/sync-refs.mjs --protocol https
+node skills/siyuan-plugin-dev/scripts/sync-refs.mjs --dir .            # 完整同步
+node skills/siyuan-plugin-dev/scripts/sync-refs.mjs --dir . --protocol https
 ```
 
 ## 修改后自检
