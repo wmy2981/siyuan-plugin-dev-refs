@@ -290,28 +290,39 @@ for (const item of selectedRepos) {
         if (localReady) {
             const shallow = isShallowRepo(repoPath);
             for (const url of urls) {
-                const pullArgs = ["-C", repoPath, "pull", "--ff-only"];
+                // 拆成 fetch + merge，而不是 git pull：pull 无法强制覆盖已被上游重打的同名标签
+                const fetchArgs = ["-C", repoPath, "fetch", "--force"];
                 if (opts.shallow) {
-                    pullArgs.push("--depth", "1");
+                    fetchArgs.push("--depth", "1");
                 } else {
                     if (shallow) {
-                        pullArgs.push("--unshallow");
+                        fetchArgs.push("--unshallow");
                     }
-                    pullArgs.push("--tags");
+                    // --force 让本地标签始终以远端为准（上游会重打同名标签）
+                    fetchArgs.push("--tags");
                 }
-                pullArgs.push(url, item.branch);
-                const res = runGit(pullArgs);
-                if (res.output) {
-                    logs.push(res.output);
+                fetchArgs.push(url, item.branch);
+                const fetched = runGit(fetchArgs);
+                if (fetched.output) {
+                    logs.push(fetched.output);
                 }
-                if (res.ok) {
+                if (!fetched.ok) {
+                    // 非网络类本地冲突/不可快进错误直接中止，避免 HTTPS 重复失败
+                    if (LOCAL_PULL_ERROR.test(fetched.output)) {
+                        break;
+                    }
+                    continue;
+                }
+                const merged = runGit(["-C", repoPath, "merge", "--ff-only", "FETCH_HEAD"]);
+                if (merged.output) {
+                    logs.push(merged.output);
+                }
+                if (merged.ok) {
                     ok = true;
                     break;
                 }
-                // 非网络类本地冲突/不可快进错误直接中止，避免 HTTPS 重复失败
-                if (LOCAL_PULL_ERROR.test(res.output)) {
-                    break;
-                }
+                // 不可快进属于本地状态问题，换协议重试没有意义
+                break;
             }
         }
     } else {
