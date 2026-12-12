@@ -13,6 +13,7 @@
 //       将缺失的上游仓库 clone 到目标目录，已存在的以 --ff-only 拉取更新；默认先试 SSH，
 //       网络/远程失败自动回退 HTTPS。同步目标按优先级：显式 --dir -> SIYUAN_PLUGIN_DEV_REFS
 //       -> ~/.cache/siyuan-plugin-dev-refs。Agent 确需全文检索上游源码时直接执行，无需用户同意。
+//       --shallow 只作用于首次 clone：已存在的仓库更新时一律补全历史再快进（见下）。
 import {execFileSync} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -38,7 +39,7 @@ function printUsage() {
         "  --locate                 只读探测本机已有的上游参考仓库目录并输出 JSON",
         "  --dir <目录>             显式指定参考仓库根目录（--locate 时仅检查该目录）",
         "  --protocol <ssh|https>   拉取协议（默认 ssh，失败自动回退 https）",
-        "  --shallow                仅克隆最新一层提交（--depth 1），节省时间与空间",
+        "  --shallow                仅首次 clone 时使用 --depth 1；已存在的仓库更新时补全历史再快进",
         "  --repos <列表>           仅同步指定仓库，逗号分隔（可选：siyuan,plugin-sample,petal）",
         "  -h, --help               显示帮助",
     ].join("\n"));
@@ -267,15 +268,13 @@ for (const item of selectedRepos) {
             for (const url of urls) {
                 // 拆成 fetch + merge，而不是 git pull：pull 无法强制覆盖已被上游重打的同名标签
                 const fetchArgs = ["-C", repoPath, "fetch", "--force"];
-                if (opts.shallow) {
-                    fetchArgs.push("--depth", "1");
-                } else {
-                    if (shallow) {
-                        fetchArgs.push("--unshallow");
-                    }
-                    // --force 让本地标签始终以远端为准（上游会重打同名标签）
-                    fetchArgs.push("--tags");
+                if (shallow) {
+                    // 已存在的浅克隆必须先补全历史：带 --depth 1 抓回的提交与本地历史互不关联，
+                    // 随后的 --ff-only 合并会以 "refusing to merge unrelated histories" 失败
+                    fetchArgs.push("--unshallow");
                 }
+                // --force 让本地标签始终以远端为准（上游会重打同名标签）
+                fetchArgs.push("--tags");
                 fetchArgs.push(url, item.branch);
                 const fetched = runGit(fetchArgs);
                 if (fetched.output) {

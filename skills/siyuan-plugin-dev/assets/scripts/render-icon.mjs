@@ -1,14 +1,14 @@
-// 把 assets/icon.svg 渲染成集市要求的插件图标：160x160，PNG，不超过 64KiB。
+// 把 assets/icon.svg 渲染成插件图标：PNG，160x160，不超过 64KiB。
 // 图标背景应为满版直角，禁止自带圆角和透明外边距（由思源集市统一裁切）。
 //
-// 尺寸与体积上限取自 plugin-sample/README.md 的 icon 字段说明（建议尺寸 160*160，
-// 支持 PNG/JPEG/WebP/AVIF，上限 64KiB）。生成后按这两个数复核，越界直接失败，
-// 避免超标的图被塞进 package.zip 才发现。
+// 体积上限 64KiB 是集市的硬性要求（超出即被拒绝）；160*160 只是 plugin-sample/README.md 给的
+// 建议尺寸，上游不校验尺寸。集市只支持 PNG/JPEG/WebP/AVIF，不支持 SVG。
+// 生成后按这两个数复核，越界直接失败，避免超标的图被塞进 package.zip 才发现。
 //
 // 先按 4 倍密度栅格化再缩放，边缘比直接栅格化到目标尺寸更锐利。
 //
-// 软件内显示的图标不走这里：它以 24x24 内联在 src/icons.ts 里，
-// 由 addIcons 注入，不随插件包分发文件。
+// 插件界面里用到的图标（顶栏、菜单、设置项等）不走这里：它们以内联 SVG 或思源内置图标的形式
+// 写在源码里，不随插件包分发文件。
 import sharp from "sharp";
 import fs from "node:fs";
 import path from "node:path";

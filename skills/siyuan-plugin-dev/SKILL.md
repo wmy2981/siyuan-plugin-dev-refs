@@ -45,9 +45,9 @@ metadata:
 
 1. **原生实现与思源原生 UI 体系**：默认使用**原生 TypeScript + 原生 DOM + SCSS** 实现功能和界面，禁止无故引入 React / Vue / Svelte / Tailwind 或第三方 UI 组件库（仅在用户明确要求时例外）。弹窗、设置、菜单、提示和控件优先复用思源原生组件与样式体系（`Dialog`、`Setting`、`Menu`、`showMessage`、`confirm`、`b3-button`、`b3-text-field`、`b3-switch`、`b3-select`、`b3-slider`、`b3-list-item`、`b3-label`、思源内置 SVG 图标及 `--b3-*` 变量），与思源本体视觉和交互保持一致。
 2. **严禁触碰维护者的本机思源**：禁止读写维护者本机思源应用、工作空间、数据及浏览器会话（桌面端、HTTP API、MCP、调试端口、CLI 均禁止）。唯一例外是 `scripts/render-preview.mjs` 仅只读读取本机思源安装目录的静态外观资源（`resources/appearance/` 与 `resources/stage/`）。
-3. **默认仅做静态验收**：默认只运行 `pnpm run typecheck`、`pnpm run build`、`pnpm run verify:package` 及项目已有静态检查/单元测试；未在真实环境运行时，严禁声称功能已通过运行验证。仅当用户明确要求 API 或端到端验证时，按 `references/rules.md` 第二节启动完全隔离的临时 `siyuan serve` 实例并在结束后清理。
+3. **默认仅做静态验收**：默认只运行 `pnpm run typecheck`、`pnpm run build`、`pnpm run verify:package` 及项目已有静态检查/单元测试；未在真实环境运行时，严禁声称功能已通过运行验证。仅当用户明确要求 API 或端到端验证时，按 `references/rules.md` 第二节启动完全隔离的临时内核实例（`siyuan serve`）并在结束后清理。
 4. **外部与发版操作必须经明确授权**：未经用户明确要求，不修改版本号、不创建远程仓库、不 `git push`、不发布 Release、不上架集市。
-5. **构建与运行时硬约束**：统一使用 `pnpm` + `Vite 8` + `Node >= 24`；`index.js` 必须输出 CommonJS，`siyuan` 必须保持 external；禁止 Node / Electron API（跨域请求走内核 `/api/network/forwardProxy`）；`saveData` 写盘后必须 `loadData` 读回校验；`uninstall()` 不删除 `data/storage/petal/<plugin>/`；敏感凭据必须加密落盘，不可用时直接失败而不静默降级明文。
+5. **构建与运行时硬约束**：统一使用 `pnpm` + `Vite 8` + `Node >= 24`；`index.js` 必须输出 CommonJS，`siyuan` 必须保持 external；禁止 Node / Electron API（跨域请求走内核 `/api/network/forwardProxy`，其错误码是正数，必须自行检查 `code`）；思源 3.9.0 起 `saveData` 失败即 reject，而 `loadData` 可能悬着且失败时只返回内存缓存，确认落盘要直接读文件核对；`uninstall()` 不删除 `data/storage/petal/<plugin>/`；敏感凭据必须加密落盘，不可用时直接失败而不静默降级明文。
 6. **重载幂等与图标/预览图契约**：禁用/启用/重载插件不会刷新页面，注入 `<style>` 每次必须重写内容，监听器和资源清理必须幂等；`assets/icon.svg` 背景必须满版直角（禁圆角与透明外边距），`assets/preview.html` 固定 `1024×768` 并基于真实界面；改图源后必须重渲染、重构并通过 `verify:package`。
 
 ## 四、内置可复用资产
@@ -58,7 +58,7 @@ metadata:
 | --- | --- | --- |
 | `assets/templates/vite.config.ts` | `vite.config.ts` | Vite 8 + `fflate` 一体化打包配置（CJS、`siyuan` external、`assertConsoleKept`、扁平 `package.zip`） |
 | `assets/workflows/cd.yml` | `.github/workflows/cd.yml` | `main` 分支自动校验、构建、SemVer 比对、生成发行说明与 `gh release create` |
-| `assets/scripts/verify-package.mjs` | `scripts/verify-package.mjs` | 零依赖解析 zip 中央目录，校验必需文件、扁平布局与图片体积上限 |
+| `assets/scripts/verify-package.mjs` | `scripts/verify-package.mjs` | 零依赖解析 zip 中央目录，校验 manifest 必填字段、必需文件、扁平布局与图片格式/体积上限 |
 | `assets/scripts/release-notes.mjs` | `scripts/release-notes.mjs` | 按 Conventional Commits 生成增量或首次发行说明 |
 | `assets/scripts/render-icon.mjs` | `scripts/render-icon.mjs` | `assets/icon.svg` → `assets/icon.png`（160×160、≤ 64 KiB） |
 | `assets/scripts/render-preview.mjs` | `scripts/render-preview.mjs` | `assets/preview.html` → `assets/preview.png`（1024×768、≤ 512 KiB，支持本机外观注入与静态双模式） |
@@ -69,13 +69,13 @@ metadata:
 
 ### 1. 自动探测本机参考仓库（最优先、只读）
 
-运行本 skill 内置的探测脚本，它会按 `SIYUAN_PLUGIN_DEV_REFS` → 插件同级目录 `../siyuan-plugin-dev-refs`（及父目录直接并列克隆的 `../siyuan` 等）→ 默认缓存目录 `~/.cache/siyuan-plugin-dev-refs` 的顺序自动查找并输出 JSON：
+运行本 skill 内置的探测脚本，它按 `SIYUAN_PLUGIN_DEV_REFS` → `./siyuan-plugin-dev-refs` → `../siyuan-plugin-dev-refs` → `..`（父目录里的并列克隆）→ `.` → 默认缓存目录 `~/.cache/siyuan-plugin-dev-refs` 的顺序查找，取第一个含参考仓库的目录并输出 JSON；显式传 `--dir` 时只检查该目录：
 
 ```bash
 node "<skill目录>/scripts/sync-refs.mjs" --locate
 ```
 
-若 `found` 为 `true`，直接查阅返回路径下的 `siyuan/`、`plugin-sample/`、`petal/`。
+`found` 为 `true` 只表示至少有一个仓库；用 `repos.<name>.ready` 或 `allReady` 判断 `siyuan/`、`plugin-sample/`、`petal/` 是否齐全，缺的按下面第 2、3 级补齐。
 
 ### 2. 免拉取轻量查询（本地无缓存或仅查单文件/类型）
 
@@ -105,7 +105,7 @@ node "<skill目录>/scripts/sync-refs.mjs" --shallow
 node "<skill目录>/scripts/sync-refs.mjs"
 ```
 
-该脚本默认先试 SSH、失败自动回退 HTTPS，也支持 `--protocol https` 与 `--dir <目录>`。拉取完成后直接查阅目标目录下的源码。
+该脚本默认先试 SSH、失败自动回退 HTTPS，也支持 `--protocol https` 与 `--dir <目录>`。`--shallow` 只影响首次 clone；已存在的仓库更新时一律补全历史再快进（浅历史无法快进）。拉取完成后直接查阅目标目录下的源码。
 
 ## 六、交付前验收
 

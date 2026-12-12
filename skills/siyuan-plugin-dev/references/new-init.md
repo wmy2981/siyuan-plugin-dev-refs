@@ -19,6 +19,7 @@
    .github/workflows/cd.yml
    src/index.ts
    src/index.scss
+   src/declarations.d.ts
    src/i18n/en.json
    src/i18n/zh-CN.json
    assets/icon.svg
@@ -27,6 +28,7 @@
    plugin.json
    package.json
    pnpm-lock.yaml
+   pnpm-workspace.yaml
    tsconfig.json
    vite.config.ts
    README.md
@@ -36,9 +38,12 @@
    AGENTS.md
    ```
 
+   `src/declarations.d.ts` 声明 `declare module "*.scss";`，`pnpm-workspace.yaml` 只在需要放行依赖构建脚本时创建（见第三节）。
+
 3. 入口、样式、TypeScript 与构建配置约定：
    - 使用 **pnpm**、**Vite** 和 **Node 24**：`package.json` 声明 `"type": "module"`、`"engines": { "node": ">=24" }` 以及 `"packageManager": "pnpm@<当前最新具体版本>"`（例如用 `pnpm -v` 获取当前已安装的最新版本号）。
    - `tsconfig.json` 启用 `strict`、`noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax`，`target: "ES2022"`、`module: "ESNext"`、`moduleResolution: "Bundler"`、`noEmit: true`。
+   - 必须有 `src/declarations.d.ts` 声明 `declare module "*.scss";`：入口里的 `import "./index.scss"` 是副作用导入，TypeScript 6/7（`typescript@latest`）会要求类型声明，缺了就报 `TS2882`。
    - 直接复制本 skill 内置的 `assets/templates/vite.config.ts`：CommonJS 输出、`siyuan` 通过 `rolldownOptions.external` 外部化、`dev` 输出仓库根目录、`prod` 清空并写入 `dist/` 后用 `fflate` 打扁平 `package.zip` 并校验 `assertConsoleKept`。
    - 只有实际需要内核插件时才增加 `kernel.js` 构建和 `kernels` 声明；不要复制无效入口或全平台声明。
 4. `package.json` 至少提供以下脚本：
@@ -73,7 +78,7 @@
 | --- | --- | --- |
 | `assets/templates/vite.config.ts` | `vite.config.ts` | Vite 8 插件一体化打包（`fflate` + `assertConsoleKept`），按项目需要可选开启许可 banner 或调整 `target` |
 | `assets/workflows/cd.yml` | `.github/workflows/cd.yml` | 使用 `pnpm` + Node 24，调用 `typecheck`、`build`、可选 `test`、`verify:package` 与 `scripts/release-notes.mjs`；不另行捏造 CI |
-| `assets/scripts/verify-package.mjs` | `scripts/verify-package.mjs` | 零依赖解析 zip 中央目录，按 `plugin.json` 动态校验必需文件、扁平布局与图片体积 |
+| `assets/scripts/verify-package.mjs` | `scripts/verify-package.mjs` | 零依赖解析 zip 中央目录，校验 manifest 必填字段、必需文件、扁平布局与图片格式/体积 |
 | `assets/scripts/release-notes.mjs` | `scripts/release-notes.mjs` | 仅用 git、gh 和 Node 内置模块，无额外依赖 |
 | `assets/scripts/render-icon.mjs` | `scripts/render-icon.mjs` | 依赖 `sharp`，生成 `assets/icon.png` |
 | `assets/scripts/render-preview.mjs` | `scripts/render-preview.mjs` | 依赖 `sharp`、`playwright`（注入模式还需 `sass-embedded`），生成 `assets/preview.png` |
@@ -85,8 +90,17 @@ pnpm add -D vite@latest typescript@latest siyuan@latest @types/node@latest fflat
 ```
 
 - 按需补充运行时依赖或测试依赖（如 `vitest@latest`）。
-- pnpm v10+ 默认阻止依赖的生命周期构建脚本；若 `sharp`、`esbuild` 等原生依赖需要构建脚本，在 `package.json` 的 `pnpm.onlyBuiltDependencies` 中显式放行（不要全局放开）。
-- 首次生成预览图前运行 `pnpm exec playwright install chromium`；这只用于本地 HTML 截图，不是启动思源做测试。
+- **依赖构建脚本必须显式放行**：pnpm 12 起，被忽略的依赖构建脚本会让 `pnpm add` / `pnpm install` / `pnpm install --frozen-lockfile` 直接失败（`ERR_PNPM_IGNORED_BUILDS`），本地和 CI 都会卡住。上面的依赖集合里 `sass-embedded` / `vite` 经 `sass` 带入的 `@parcel/watcher` 就会触发。
+  - 放行方式：运行 `pnpm approve-builds --all -y`（或 `pnpm approve-builds <包名> -y`），它会写入 `pnpm-workspace.yaml` 的 `allowBuilds`；也可以手写：
+
+    ```yaml
+    allowBuilds:
+      '@parcel/watcher': true
+    ```
+
+  - `package.json` 的 `pnpm.onlyBuiltDependencies` 与 `pnpm-workspace.yaml` 的 `onlyBuiltDependencies` 在 pnpm 12 已不再被读取，照着写不会生效。不要全局放开，只放行实际需要的包。
+  - 放行后重新执行 `pnpm install` 并提交 `pnpm-lock.yaml` 与 `pnpm-workspace.yaml`。
+- 首次生成预览图前运行 `pnpm exec playwright install chromium`；这只用于本地 HTML 截图，不是启动思源做测试。Chromium 体积较大（200 MiB 量级），下载失败时先检查临时目录与磁盘空间。
 
 ## 四、填写项目内容
 
@@ -94,7 +108,10 @@ pnpm add -D vite@latest typescript@latest siyuan@latest @types/node@latest fflat
 2. 实现最小可运行入口：默认使用**原生 TypeScript + 原生 DOM + SCSS**（不预装 React/Vue/Svelte/Tailwind 或第三方 UI 库），导出插件类并正确实现生命周期，界面控件与弹窗优先采用思源原生 UI 组件（`Dialog`、`Setting`、`Menu`、`showMessage` 等）、`b3-*` 纯样式类与 `--b3-*` 变量，提供英文和简体中文 i18n，并封装带插件前缀的集中日志模块。只实现用户要求的初始功能，不为“完整骨架”增加无关设置或示例命令。
 3. 双语 README 保持内容对等，说明功能、设置、限制和手动验证方式，并互相链接、链接 MIT `LICENSE`。预览图使用 [rules.md](./rules.md) 第六节的远程地址。
 4. `AGENTS.md` 记录本项目的实际命令、模块划分、manifest 特殊约束和已知限制，不复制通用规范，也不引用本 skill 或参考仓库。
-5. 绘制 `assets/icon.svg`（背景采用满版直角，禁止自带圆角和透明外边距）和固定为 1024×768 的 `assets/preview.html`（推荐在 `<head>` 放 `<!--PREVIEW_STYLES-->` 占位符，使用思源原生图标时在 `<body>` 引入 `<script src="icon.js"></script>`，以与组件一致的 DOM 配合注入模式渲染真机样式），运行 `pnpm run render:icon` 与 `pnpm run render:preview` 生成 PNG。预览图必须基于插件实际界面，不放虚构功能。
+5. 绘制 `assets/icon.svg`（背景采用满版直角，禁止自带圆角和透明外边距）和固定为 1024×768 的 `assets/preview.html`，运行 `pnpm run render:icon` 与 `pnpm run render:preview` 生成 PNG。预览图必须基于插件实际界面，不放虚构功能。
+   - `render-preview.mjs` 用正则在 `body { … }` 规则里找 `width: <数字>px` 与 `height: <数字>px`，两者都必须出现；只写百分比、用 CSS 变量或放到别的选择器里都会判失败（`min-width` / `max-width` 也会被匹配到，但别依赖这一点）。截图视口固定为 1024×768，声明尺寸只是为了让页面按这个尺寸排版。
+   - 注入模式：在 `<head>` 放 `<!--PREVIEW_STYLES-->` 占位符；使用思源内置 SVG 图标时在 `</body>` 之前引入 `<script src="icon.js"></script>`（该脚本直接向 `document.body` 注入 symbol 精灵，放 `<head>` 会因 `document.body` 为 null 报错），页面内用 `<svg><use xlink:href="#iconXxx"></use></svg>` 引用。
+   - **必须先渲染出 `assets/icon.png` 与 `assets/preview.png` 再构建**：Vite 模板对 `plugin.json` 声明但缺失的图片会在写包阶段直接报错。
 
 ## 五、交付前验收
 

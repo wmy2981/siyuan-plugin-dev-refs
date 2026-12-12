@@ -4,35 +4,40 @@
 
 ## 一、配置、存储与 DOM 属性
 
-- **`saveData` 没报错不等于已落盘**：宿主 `saveData` 可能在文件落盘前 resolve 且不检查响应 `code`；内核返回负数 `code`（如 `-1`、`-3`）时请求层直接拦截，`fetchPost` 回调不触发、Promise 永远悬着。写盘后必须 `loadData` 读回校验，失败时回滚内存态与控件并提示用户。
-- **列目录走 `fetchSyncPost`**：插件 API 未提供列目录接口，须调用内核 `/api/file/readDir` 并使用 `fetchSyncPost`（任何 `code` 都会兑现），传 `process: false` 避免请求层吞掉非零码。
+- **`saveData` / `loadData` 的失败语义不对称**：
+  - 思源 3.9.0 起 `saveData` / `removeData` 用 `fetchSyncPost` 写入，`code !== 0` 直接 reject；更旧的版本用 `fetchPost` 且不检查 code，负数 code 时回调不触发、Promise 悬着。兼容旧版时写入后要自行确认结果。
+  - `loadData` 至今仍可能悬着：负数错误码（含 HTTP 401/403/404 转换来的负码）会被请求层拦截，Promise 永不兑现，调用方要自己加超时。
+  - `loadData` 在文件不存在（HTTP 202）或请求失败时兑现为 `this.data[storageName]` 内存缓存值，无法区分“文件缺失 / 读取失败 / 空文件”，也**不能证明磁盘状态**。要确认落盘请直接 `fetchSyncPost("/api/file/getFile")` 读文件核对；失败时回滚内存态与控件并提示用户。
+  - 只读或发布模式下 `saveData` / `removeData` 返回 403，插件实例销毁后全部返回 410。
+- **列目录走 `fetchSyncPost`**：插件 API 未提供列目录接口，须调用内核 `/api/file/readDir`（请求体只有 `path`，仅管理员可用）。`fetchSyncPost` 对任何 `code` 都会兑现，网络错误才 reject；第 4 个参数传 `process: false` 的作用是不让请求层弹全局错误提示、不触发 `reloadui` 等副作用，不是“避免吞掉非零码”。
 - **整体清除 / 导入与在途写盘的并发竞争**：防抖写盘与删除/覆盖是独立内核调用，交错会把刚清掉或导入的数据写回旧值。整体替换操作前必须先排空（或取消）在途写盘队列并加互斥锁；导入前保留原样快照，中途失败时回滚已写入文件。
 - **卸载不删 petal 存储**：内核卸载只删插件包与集市元信息，不会动 `data/storage/petal/<plugin>/`。`uninstall()` 绝不删除用户配置目录，保证用户重装后可恢复原配置。
 - **HTML 属性的复合标识只能用可打印分隔符**：浏览器解析 HTML 属性时会把 `U+0000` 替换成 `U+FFFD`（`65533`），导致读回时无法切分匹配、改动看似静默失效。
 
 ## 二、独立设置窗口与多端适配
 
-- **优先复用原生 `Setting` 对话框**：由宿主创建标题、正文、动作区与关闭路径。移动端上宿主内部自动用 `AdaptiveDialog` 渲染为底部抽屉（自带拖动、遮罩、返回键与键盘避让），无需插件另造一套。
-- **独立设置窗口（`settingsWindow: true` / `Setting({openInWindow: true})`）三点差异**：
-  1. **异步产出对话框**：`Setting.open()` 仅请求宿主开新窗口，待新窗口加载完外观与插件后才挂载 `setting.dialog`；需要访问对话框 DOM 时必须等待其就绪（设合理超时与清理）。
-  2. **跨窗口 `ownerDocument`**：对话框位于独立窗口文档内，插件主窗口的 `document` 管不到它。注入 `<style>`、绑定快捷键、按需创建 DOM 节点一律使用 `dialog.element.ownerDocument`，否则样式全无且快捷键不生效。
-  3. **宽度由宿主接管**：独立窗口下宿主会给 `.b3-dialog` 加 `--window` 并铺满窗口，插件不要再量视口写固定宽度。
+- **优先复用原生 `Setting` 对话框**：由宿主创建标题、正文、动作区与关闭路径（宿主内部统一用 `AdaptiveDialog`，桌面端渲染为普通对话框，移动端渲染为底部抽屉，自带拖动、遮罩、`Esc` 与键盘避让），无需插件另造一套。默认宽高是桌面 `768px`、移动端 `92vw`，高度 `80vh`；不传 `confirmCallback` 时保存按钮不显示。
+- **独立设置窗口（`plugin.json` 声明 `settingsWindow: true` 且 `Setting({openInWindow: true})`，仅桌面端生效）三点差异**：
+  1. **异步产出对话框**：`Setting.open()` 仅请求宿主开新窗口，待新窗口加载完外观与插件后才挂载 `setting.dialog`；需要访问对话框 DOM 时必须等待其就绪（设合理超时与清理）。不声明 `settingsWindow: true` 时宿主不会在设置窗口加载该插件。
+  2. **跨窗口 `ownerDocument`**：对话框位于独立窗口文档内，插件主窗口的 `document` 管不到它。注入 `<style>`、绑定快捷键、按需创建 DOM 节点一律使用 `dialog.element.ownerDocument`，否则样式全无且快捷键不生效。窗口内是独立的插件实例，`addTopBar` / `addDock` / `addCommand` 等在设置窗口里全部是 no-op。
+  3. **宽度由宿主接管**：宿主会给 `.b3-dialog` 元素追加 `b3-dialog--window` 类并内联铺满窗口，插件不要再量视口写固定宽度。
 - **区分 Electron 桌面端不能只看 `getFrontend()`**：平板上开启“桌面模式”的移动端 App 加载桌面端构建，UA 同样以 `SiYuan/` 开头，`getFrontend()` 也会返回 `desktop` / `desktop-window`。确实需要识别思源 Electron 桌面壳时，必须同时检查 `navigator.userAgent` 包含 `Electron`。
 - **移动端弹窗与 DOM 兼容**：自建弹窗在 `getFrontend()` 为 `mobile` / `browser-mobile` 时适配窄屏宽度（如 `92vw`）；代码不得假设仅桌面端存在的 DOM 节点必然存在。
 
 ## 三、宿主 DOM 与插件 API
 
-- **`getAllEditor()` 返回的是外壳**：返回值是 `Protyle` 外壳，真正的编辑器实例在 `protyle.protyle`（`IProtyle`），`element`、`block`、`disabled` 都在内层对象上。
-- **获取当前文档 ID**：`.protyle-wysiwyg` 容器本身没有 `data-node-id`，应从 `.protyle-background[data-node-id]` 或 `.protyle-title[data-node-id]` 读取。
-- **禁止修改富标题 `.document-title-preview`**：思源把文档标题存为行级 AST 并投影到文档树、页签条、大纲与移动端页签概览。对其做 `replaceChildren` 或 `textContent = ...` 会永久破坏格式、引用、标签与公式。同样，针对正文行内元素的处理（如 `span[data-type~="code"]`）必须排除文档树、页签与大纲区域。
+- **`getAllEditor()` 返回的是外壳**：返回值是 `Protyle` 外壳，真正的编辑器实例在 `protyle.protyle`（`IProtyle`），`element`、`block`、`disabled` 都在内层对象上。返回集合还包含搜索、反链、自定义页签、对话框与块面板里的编辑器。
+- **获取当前文档 ID**：`.protyle-wysiwyg` 容器本身没有 `data-node-id`，应从 `.protyle-background[data-node-id]` 或 `.protyle-title[data-node-id]` 读取（两者只在渲染了标题/背景时存在）；更稳妥的是直接用 `protyle.protyle.block.rootID`。
+- **不要直接改富标题 `.document-title-preview`**：思源把文档标题存为行级 AST 并投影到文档树、页签条、大纲与移动端页签概览。对其做 `replaceChildren` 或 `textContent = ...` 会在下次标题更新时被宿主整体重写；删掉该类名或 `data-document-title-id` 会让宿主把该处降级为纯文本，丢失格式、引用、标签与公式的显示。同样，针对正文行内元素的处理（如 `span[data-type~="code"]`）必须排除文档树、页签与大纲区域。
 - **不要直接往 `<svg>` 写 `textContent`**：SVG 元素不渲染裸文本，写入后界面空白且 `querySelector("svg use")` 仍可能误判命中。需要替换文本内容时改换 `<span>`；自建 `MutationObserver` 修改 DOM 前必须先 `disconnect()`。
-- **资源菜单的 `detail.menu` 会被收进子菜单**：监听相关菜单事件时，往内核传入的 `detail.menu` 添加项会被归入末尾的“插件”子菜单；若需与信息行同级展示，需按内核源码核对当前构建中的目标菜单实例。
+- **插件菜单项会被收进子菜单**：往插件事件传入的 `detail.menu` 添加项，会被归入菜单末尾的“插件”子菜单；`appendToMenu: false` 时（移动端 `open-menu-content`）不追加到菜单而是改走工具栏“插件”按钮。资源选择器菜单（`assetMenu`）不是插件事件菜单，没有 `detail.menu`。需要与信息行同级展示时，按内核源码核对当前构建中的目标菜单实例。
 - **观察 `fetch` 响应先 `clone()`**：拦截或旁路读取 `fetch` 响应体必须在宿主消费之前调用 `response.clone()`；若需补充或改写响应对象字段，应构造新对象而非原地修改（避免撞上界面缓存）。
-- **外链跳转遵循内核事件通路**：打开外部链接时先按内核顺序派发 `open-link` 插件事件（让拦截类插件能生效），未被取消时再回落到 `window.open`。
+- **外链跳转遵循内核事件通路**：打开外部链接时先按 `app.plugins` 顺序派发 `open-link` 插件事件（`detail` 为 `{href, originalHref, event}`，监听器调 `preventDefault()` 即取消），未被取消时走宿主默认打开方式：Electron 用 `shell.openExternal`，浏览器端 `window.open`，移动端原生桥。不要假设回落一定是 `window.open`。
 - **剪贴板规范化与移动端原生桥**：
   - 从思源正文 DOM 提取文本写入剪贴板前，剥离思源语义行内元素里的不可见标记 `\u2060` 和旧版 `\u200b`，但必须保留 `\u200d`（emoji 连接符）。
-  - Android / iOS WebView 通常拒绝 `navigator.clipboard` 写权限，应优先调用 App 注入的原生桥（`JSAndroid.writeClipboard` / `webkit.messageHandlers.setClipboard`），桌面端与浏览器用 Clipboard API，最后保留 `execCommand("copy")` 兜底。
-- **同步注册 API 与命令卸载限制**：`addTopBar`、`addDock`、`addTab`、`addCommand` 等必须在 `onload` 阶段同步注册，且宿主不提供单条命令的卸载接口（随插件卸载整体释放）；`addProtyleSlash` 是例外，宿主每次弹出斜杠菜单才读取数组，可动态增删。
+  - Android / HarmonyOS / iOS WebView 通常拒绝 `navigator.clipboard` 写权限，宿主自身优先调用原生桥（`JSAndroid.writeClipboard` / `JSHarmony.writeClipboard` / `webkit.messageHandlers.setClipboard`）。插件可直接用宿主已封装的 `platformUtils.writeText`（含 `execCommand("copy")` 兜底），不必自己判断平台。
+- **注册 API 与卸载限制**：`addTopBar`、`addDock`、`addTab`、`addCommand` 建议在 `onload` 内完成注册（宿主不强制，但停靠栏按钮要等布局就绪后才生成）。命令没有单条卸载接口，随插件卸载整体释放；顶栏、停靠栏、工具栏、面包屑按钮有对应的 `removeTopBar` / `removeDock` / `removeToolbarItem` / `removeBreadcrumbButton`。斜杠菜单项是数组属性 `plugin.protyleSlash`（不是 `addProtyleSlash` 方法），宿主每次弹出斜杠菜单才读取，可动态增删。
+- **拆除有 5 秒上限**：`onunload` / `uninstall` 返回的 Promise 最多等 5 秒，超时后宿主强制 dispose 并打印错误；清理逻辑要能在这之前完成。
 
 ## 四、样式与交互
 

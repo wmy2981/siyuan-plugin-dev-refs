@@ -1,14 +1,16 @@
-// 用 Playwright CLI 给 assets/preview.html 截图，生成集市要求的插件预览图。
+// 用 Playwright CLI 给 assets/preview.html 截图，生成插件预览图。
 //
 // 支持两种模式：
 // 1. 注入模式（推荐）：assets/preview.html 在 <head> 中包含 <!--PREVIEW_STYLES--> 占位符时，
 //    自动从本机思源安装目录只读加载本体 CSS、daylight 主题与图标集（可用 SIYUAN_RESOURCES
-//    指定 resources 目录），并现场编译 src/index.scss 注入，做到与真机样式一致；
-//    若页面使用思源内置 SVG 图标，需在 <body> 中引入 <script src="icon.js"></script>；
+//    指定资源根目录），并现场编译 src/index.scss 注入，做到与真机样式一致；
+//    若页面使用思源内置 SVG 图标，需在 </body> 之前引入 <script src="icon.js"></script>
+//    （该脚本直接向 document.body 注入 symbol 精灵，放 <head> 会因 document.body 为 null 报错）；
 // 2. 静态模式：assets/preview.html 不含该占位符时，直接对静态页面截图。
 //
-// 尺寸与体积上限取自 plugin-sample/README.md 的 preview 字段说明（建议尺寸 1024*768，
-// 支持 PNG/JPEG/WebP/AVIF，上限 512KiB）。先截到临时目录，任何一步失败都不会覆盖已有文件。
+// 体积上限 512KiB 是集市的硬性要求（超出即被拒绝）；1024*768 只是 plugin-sample/README.md 给的
+// 建议尺寸，上游不校验尺寸。body 规则里必须以 px 写死这两个尺寸，脚本据此复核。
+// 先截到临时目录，任何一步失败都不会覆盖已有文件。
 //
 // 首次使用前需要下载 Chromium：pnpm exec playwright install chromium。
 import {execFileSync} from "node:child_process";
@@ -65,6 +67,8 @@ function findSiyuanResources() {
         "/Applications/SiYuan.app/Contents/Resources",
         path.join(os.homedir(), "Applications", "SiYuan.app", "Contents", "Resources"),
         "/opt/SiYuan/resources",
+        // Docker 镜像的资源根是 /opt/siyuan（没有 resources/ 这一层）
+        "/opt/siyuan",
         "/usr/lib/siyuan/resources",
         "/usr/share/siyuan/resources",
     );
@@ -72,12 +76,23 @@ function findSiyuanResources() {
         if (!dir) {
             continue;
         }
-        for (const name of ["siyuan.exe", "siyuan"]) {
+        // Windows 安装器会额外创建 siyuan.exe 硬链接；macOS/Linux 常见做法是软链到 /usr/local/bin，
+        // 内核本体始终叫 SiYuan-Kernel[.exe]，位于 <资源根>/kernel/
+        for (const name of ["siyuan", "siyuan.exe", "SiYuan-Kernel", "SiYuan-Kernel.exe"]) {
             const exe = path.join(dir, name);
-            if (fs.existsSync(exe)) {
-                candidates.push(path.join(path.dirname(path.dirname(exe))));
-                candidates.push(path.join(path.dirname(exe), "resources"));
+            if (!fs.existsSync(exe)) {
+                continue;
             }
+            let real = exe;
+            try {
+                // 软链必须先解析，否则 dirname 会落在 /usr/local/bin 之类的目录
+                real = fs.realpathSync(exe);
+            } catch {
+                // 解析失败时按原路径继续
+            }
+            const binDir = path.dirname(real);
+            candidates.push(path.dirname(binDir));
+            candidates.push(binDir);
         }
     }
     for (const candidate of candidates) {
@@ -94,14 +109,42 @@ function isSiyuanResources(dir) {
         && fs.existsSync(path.join(dir, "appearance", "icons"));
 }
 
-/** 应用主体样式是 stage/build/app 里体积最大的 base.*.css。 */
+/**
+ * 应用主体样式：思源用 webpack 打包，产物是 stage/build/app 下一组 base.<hash>.css。
+ * 优先按 index.html 里 <link rel="stylesheet"> 实际引用的文件逐个加载（可能不止一个），
+ * 解析不到 index.html 时退回体积最大的一个 base.*.css。
+ */
 function findHostCss(resources) {
     const buildDir = path.join(resources, "stage", "build", "app");
+    const isBaseCss = (name) => /^base\..*\.css$/.test(name);
+    const referenced = [];
+    try {
+        const html = fs.readFileSync(path.join(buildDir, "index.html"), "utf8");
+        // html-webpack-plugin 生成的标签是 <link href="…" rel="stylesheet">，属性顺序不固定
+        const tagPattern = /<link\b[^>]*>/gi;
+        let tag = tagPattern.exec(html);
+        while (tag !== null) {
+            if (/\brel="stylesheet"/i.test(tag[0])) {
+                const href = /\bhref="([^"]+)"/i.exec(tag[0])?.[1];
+                const name = href ? path.basename(href.split("?")[0]) : "";
+                const file = path.join(buildDir, name);
+                if (isBaseCss(name) && fs.existsSync(file) && !referenced.includes(file)) {
+                    referenced.push(file);
+                }
+            }
+            tag = tagPattern.exec(html);
+        }
+    } catch {
+        // 没有 index.html 时退回下面的启发式
+    }
+    if (referenced.length > 0) {
+        return referenced;
+    }
     const files = fs.readdirSync(buildDir)
-        .filter((name) => /^base\..*\.css$/.test(name))
+        .filter(isBaseCss)
         .map((name) => path.join(buildDir, name))
         .sort((a, b) => fs.statSync(b).size - fs.statSync(a).size);
-    return files[0] || "";
+    return files.length > 0 ? [files[0]] : [];
 }
 
 /** 图标 symbol 集：优先用 litheness（思源默认图标主题）。 */
@@ -153,13 +196,16 @@ const width = /body\s*\{[^}]*?width:\s*(\d+)px/s.exec(html)?.[1];
 const height = /body\s*\{[^}]*?height:\s*(\d+)px/s.exec(html)?.[1];
 
 if (width !== String(EXPECTED_WIDTH) || height !== String(EXPECTED_HEIGHT)) {
-    console.error(`assets/preview.html declares ${width}x${height}; the marketplace expects ${EXPECTED_WIDTH}x${EXPECTED_HEIGHT}`);
+    console.error(
+        `assets/preview.html must declare body { width: ${EXPECTED_WIDTH}px; height: ${EXPECTED_HEIGHT}px } `
+        + `(found ${width}x${height})`,
+    );
     process.exit(1);
 }
 
 const injectHostStyles = html.includes(STYLES_PLACEHOLDER);
 let resources = "";
-let hostCss = "";
+let hostCss = [];
 let themeCss = "";
 let icons = "";
 
@@ -175,7 +221,7 @@ if (injectHostStyles) {
     hostCss = findHostCss(resources);
     themeCss = path.join(resources, "appearance", "themes", "daylight", "theme.css");
     icons = findIcons(resources);
-    if (hostCss === "" || icons === "") {
+    if (hostCss.length === 0 || icons === "") {
         console.error(`Could not find the app stylesheet or icon set under ${resources}`);
         process.exit(1);
     }
@@ -190,12 +236,13 @@ try {
 
     if (injectHostStyles) {
         fs.copyFileSync(themeCss, path.join(shotDir, "theme.css"));
-        fs.copyFileSync(hostCss, path.join(shotDir, "host.css"));
         fs.copyFileSync(icons, path.join(shotDir, "icon.js"));
-        const links = [
-            '<link rel="stylesheet" href="theme.css">',
-            '<link rel="stylesheet" href="host.css">',
-        ];
+        const links = ['<link rel="stylesheet" href="theme.css">'];
+        hostCss.forEach((file, index) => {
+            const name = `host-${index}.css`;
+            fs.copyFileSync(file, path.join(shotDir, name));
+            links.push(`<link rel="stylesheet" href="${name}">`);
+        });
         const pluginCss = await loadPluginCss();
         if (pluginCss) {
             fs.writeFileSync(path.join(shotDir, "plugin.css"), pluginCss);
@@ -237,7 +284,7 @@ try {
     fs.writeFileSync(pngPath, optimized);
     console.log(`assets/preview.png: ${before} -> ${optimized.length} bytes (${actual}, limit ${MAX_BYTES})`);
     if (injectHostStyles) {
-        console.log(`host css: ${path.relative(resources, hostCss)}`);
+        console.log(`host css: ${hostCss.map((file) => path.relative(resources, file)).join(", ")}`);
     }
 } catch (error) {
     failure = error.message;
