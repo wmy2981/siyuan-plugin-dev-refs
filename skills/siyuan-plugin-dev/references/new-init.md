@@ -7,7 +7,7 @@
 - 先按 [../SKILL.md](../SKILL.md) 确认该项目属于 `wmy2981`；归属未明时先向用户确认，明确属于其他作者时立即停用本 skill。
 - 明确插件名称、功能范围、目标端和最低思源版本依据。仓库名、安装目录名和 `plugin.json.name` 必须一致。
 - 直接从本 skill 目录的 `assets/` 复制可复用模板、工作流与脚本，**不要在插件仓库内创建符号链接**。
-- 查阅上游 `plugin-sample/README.zh-CN.md` 了解 manifest 字段，按实际使用的 API 在项目 `node_modules/siyuan`、本机参考仓库（可通过本 skill 的 `scripts/sync-refs.mjs --locate` 自动定位）或 GitHub 上游核对实现，不要照抄示例的平台范围和 `minAppVersion`。如需拉取或更新本地上游缓存，先征得用户同意再运行 `scripts/sync-refs.mjs`（或在本地参考仓库运行 `RunMe.ps1` / `RunMe.sh`）。
+- 查阅上游 `plugin-sample/README.zh-CN.md` 了解 manifest 字段，按实际使用的 API 在项目 `node_modules/siyuan`、本机参考仓库（可通过本 skill 的 `scripts/sync-refs.mjs --locate` 自动定位）或 GitHub 上游核对实现，不要照抄示例的平台范围和 `minAppVersion`。如需拉取或更新本地上游缓存，先征得用户同意再运行 `scripts/sync-refs.mjs`。
 - 若用户已提供仓库，先检查现有文件、分支和未提交改动；以下仅为缺少项补齐，不覆盖已有实现。
 
 ## 二、建立仓库骨架

@@ -12,7 +12,7 @@
 //   node scripts/sync-refs.mjs [--dir <目录>] [--protocol ssh|https] [--shallow] [--repos a,b]
 //       将缺失的上游仓库 clone 到目标目录，已存在的以 --ff-only 拉取更新；默认先试 SSH，
 //       网络/远程失败自动回退 HTTPS。同步目标只落在显式 --dir、SIYUAN_PLUGIN_DEV_REFS、
-//       包含 RunMe.ps1/RunMe.sh 的参考仓库目录或 ~/.cache/siyuan-plugin-dev-refs，
+//       包含 skills/siyuan-plugin-dev/SKILL.md 的参考仓库目录或 ~/.cache/siyuan-plugin-dev-refs，
 //       绝不写入通用父目录（..）。仅在用户同意后执行同步。
 import {execFileSync} from "node:child_process";
 import fs from "node:fs";
@@ -119,8 +119,7 @@ function parseArgs(argv) {
 }
 
 function isRefRepoRoot(dir) {
-    return fs.existsSync(path.join(dir, "RunMe.ps1"))
-        && fs.existsSync(path.join(dir, "RunMe.sh"));
+    return fs.existsSync(path.join(dir, "skills", "siyuan-plugin-dev", "SKILL.md"));
 }
 
 function inspectDir(dir) {

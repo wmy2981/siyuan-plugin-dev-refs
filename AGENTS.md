@@ -7,13 +7,12 @@
 本仓库承担两项职责：
 
 1. 作为单一事实来源，维护并分发面向 Agent 的思源笔记插件开发 skill（`skills/siyuan-plugin-dev/`，通过 `npx skills` 安装与更新，**仅限 `wmy2981` 的思源插件项目使用**）。
-2. 提供本地上游参考源码拉取脚本（`RunMe.ps1`、`RunMe.sh`），按需拉取三个官方参考仓库用于核对规范与避坑条目。
+2. 承载本地上游参考源码（`siyuan/`、`plugin-sample/`、`petal/`，不入库），由 skill 内置的 `scripts/sync-refs.mjs` 按需拉取，用于核对规范与避坑条目。
 
 ```text
 .
 ├── AGENTS.md                           # 本仓库自身维护规范
 ├── README.md                           # 仓库与 skill 安装/更新说明
-├── RunMe.ps1 / RunMe.sh                # 拉取与更新本地上游参考源码（siyuan / plugin-sample / petal）
 └── skills/
     └── siyuan-plugin-dev/              # 单一事实来源的 Agent Skill
         ├── SKILL.md                    # 入口、归属门禁、文档路由与元数据（含 metadata.version）
@@ -51,10 +50,12 @@
 
 ## 更新上游参考资料
 
-如需核对思源最新源码，在仓库根目录运行更新脚本（幂等，缺则 clone、有则带 tag 拉取；默认 SSH，失败自动回退 HTTPS，支持显式指定 HTTPS）：
+如需核对思源最新源码，在仓库根目录运行 skill 内置的同步脚本（幂等，缺则 clone、有则带 tag 快进；默认 SSH，失败自动回退 HTTPS，支持显式指定 HTTPS 与浅克隆）：
 
-- Windows：`pwsh -File RunMe.ps1`（可选 `-Protocol https`）
-- Linux / macOS / 容器：`bash RunMe.sh`（可选 `--protocol https`）
+```bash
+node skills/siyuan-plugin-dev/scripts/sync-refs.mjs            # 完整同步
+node skills/siyuan-plugin-dev/scripts/sync-refs.mjs --protocol https
+```
 
 ## 修改后自检
 
