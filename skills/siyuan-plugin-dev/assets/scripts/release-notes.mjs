@@ -76,13 +76,22 @@ for (const {sha, subject, body} of commits) {
     const conventional = /^([a-z]+)(?:\(([^)]*)\))?!?:\s*(.+)$/.exec(subject);
     const type = conventional ? conventional[1] : "";
     const scope = conventional ? conventional[2] : "";
-    const description = conventional ? conventional[3] : subject;
+    const description = (conventional ? conventional[3] : subject).trim();
     const breaking = BREAKING_SUBJECT.test(subject) || BREAKING_BODY.test(body);
     const [emoji, title] = breaking ? BREAKING_SECTION : (SECTIONS.get(type) || OTHER_SECTION);
     const heading = `${emoji} ${title}`;
+    const label = `${scope ? `**${scope}**: ` : ""}${description}`;
+    let entries = sections.get(heading);
+    if (!entries) {
+        entries = new Map();
+        sections.set(heading, entries);
+    }
+    // 同一小节内相同标题的条目只保留最新一条（git log 默认按时间倒序）
+    if (entries.has(label)) {
+        continue;
+    }
     const link = `([${sha.slice(0, 7)}](https://github.com/${repository()}/commit/${sha}))`;
-    const entry = `- ${scope ? `**${scope}**: ` : ""}${description} ${link}`;
-    sections.set(heading, [...(sections.get(heading) || []), entry]);
+    entries.set(label, `- ${label} ${link}`);
 }
 
 const orderedHeadings = [BREAKING_SECTION, ...SECTIONS.values(), OTHER_SECTION]
@@ -90,7 +99,7 @@ const orderedHeadings = [BREAKING_SECTION, ...SECTIONS.values(), OTHER_SECTION]
     .filter((heading) => sections.has(heading));
 const commitNotes = orderedHeadings.length === 0
     ? "_No notable changes_"
-    : orderedHeadings.map((heading) => `### ${heading}\n\n${sections.get(heading).join("\n")}`).join("\n\n");
+    : orderedHeadings.map((heading) => `### ${heading}\n\n${[...sections.get(heading).values()].join("\n")}`).join("\n\n");
 
 // 首次发行：结束 ref 里的文件才算数，读 tag 或提交本身而不是工作区
 const show = (file) => git("show", `${toRef}:${file}`);
