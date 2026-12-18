@@ -7,7 +7,7 @@
 
 ## 安装与更新 Skill
 
-本仓库遵循 Agent Skills 规范，支持通过 `npx skills` 直接安装、检查与更新（当前版本：`1.2.0`，版本号定义在 [skills/siyuan-plugin-dev/SKILL.md](./skills/siyuan-plugin-dev/SKILL.md) 的 `metadata.version`，遵循 SemVer）。
+本仓库遵循 Agent Skills 规范，支持通过 `npx skills` 直接安装、检查与更新（当前版本：`1.2.1`，版本号定义在 [skills/siyuan-plugin-dev/SKILL.md](./skills/siyuan-plugin-dev/SKILL.md) 的 `metadata.version`，遵循 SemVer）。
 
 ```bash
 # 安装到当前环境（交互式选择目标 Agent 与作用域）

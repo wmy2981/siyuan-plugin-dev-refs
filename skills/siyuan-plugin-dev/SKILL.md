@@ -5,7 +5,7 @@ description: >-
 compatibility: "Requires Node.js >= 24, pnpm, git, and GitHub CLI (gh)"
 metadata:
   author: "wmy2981"
-  version: "1.2.0"
+  version: "1.2.1"
   repository: "https://github.com/wmy2981/siyuan-plugin-dev-refs"
 ---
 
