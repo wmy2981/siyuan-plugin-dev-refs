@@ -3,7 +3,7 @@
 面向 Agent 的思源笔记（SiYuan）插件开发 Skill 与本地上游源码参考仓库。
 
 > [!IMPORTANT]
-> 本仓库提供的 `siyuan-plugin-dev` skill **仅限用于开发 `wmy2981` 的思源笔记插件项目**；其他作者或组织的插件项目（包括为他人仓库提 PR、修改第三方插件）禁止使用该 skill。
+> 本仓库提供的 `siyuan-plugin-dev` skill **仅限用于开发 `wmy2981` 的思源笔记插件项目**；其他作者或组织的插件项目（包括为他人仓库提 PR、修改第三方插件）不建议使用该 skill。
 
 ## 安装与更新 Skill
 
